@@ -110,7 +110,7 @@ class PrivateCommand {
             return { result }
         }
 
-        const { main, handlerMap, resourceHandlerMap } = loaded
+        const { main, handlerMap, resourceHandlerMap, libraries } = loaded
 
         // --- resolve the requested tool against the loaded schema. Memo 157 Kap 2/3:
         //     match a `main.tools` route (wire-name / raw route name) OR a resource
@@ -150,6 +150,7 @@ class PrivateCommand {
             return await PrivateCommand.#executeResourceQuery( {
                 main,
                 resourceHandlerMap,
+                libraries,
                 resourceName,
                 queryName,
                 userParams,
@@ -199,7 +200,7 @@ class PrivateCommand {
     // CallCommand.#callResourceQuery (the proven reference), but reuses the resourceHandlerMap
     // that Pipeline.load already returned. Custom resource handlers are honoured; a pure-SQL
     // resource (no handler) runs via the injected runSql path with an empty handler map.
-    static async #executeResourceQuery( { main, resourceHandlerMap, resourceName, queryName, userParams, schemaDir, wireToolName } ) {
+    static async #executeResourceQuery( { main, resourceHandlerMap, libraries, resourceName, queryName, userParams, schemaDir, wireToolName } ) {
         const schemaRef = main[ 'namespace' ] || 'unknown'
         const resourceDefinition = main[ 'resources' ][ resourceName ]
 
@@ -213,7 +214,8 @@ class PrivateCommand {
                 queryName,
                 userParams,
                 'handlerMap': queryHandlerMap,
-                schemaRef
+                schemaRef,
+                libraries
             } )
             struct = executed[ 'struct' ]
         } catch( err ) {

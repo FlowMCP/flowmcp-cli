@@ -496,7 +496,7 @@ class CallCommand {
         try {
             // Memo 149 Strang B — single-source helper (was: join( #schemasDir(), matchedFile )).
             const { filePath: schemaFilePath } = await SchemaSource.resolveSchemaFilePath( { schemaRef: matchedFile } )
-            const { resourceHandlerMap } = await HandlerResolver.resolve( {
+            const { resourceHandlerMap, libraries } = await HandlerResolver.resolve( {
                 'main': matchedMain,
                 'handlersFn': matchedHandlersFn,
                 'filePath': schemaFilePath
@@ -516,7 +516,8 @@ class CallCommand {
                 'queryName': matchedQueryName,
                 userParams,
                 'handlerMap': queryHandlerMap,
-                schemaRef
+                schemaRef,
+                libraries
             } )
 
             const result = {

@@ -733,7 +733,7 @@ class GradingDeterministic {
     // `.aggregateByPrimitive` (the exact shape `dev test` produced). The CLI keeps no
     // runner copy — this bridge only scopes + shapes the result.
     static async deterministicPrimitiveView( { grading, main, handlersFn, schemaSource, serverParams, sharedLists, onlyFilter, toolFilter, pretest } ) {
-        const { handlerMap, resourceHandlerMap } = await HandlerResolver.resolve( { main, handlersFn, 'filePath': schemaSource } )
+        const { handlerMap, resourceHandlerMap, libraries } = await HandlerResolver.resolve( { main, handlersFn, 'filePath': schemaSource } )
 
         let typedResults = []
         try {
@@ -742,6 +742,7 @@ class GradingDeterministic {
                 schemaSource,
                 handlerMap,
                 'resourceHandlerMap': resourceHandlerMap || {},
+                'libraries': libraries || {},
                 serverParams,
                 sharedLists,
                 'fullOutput': false
