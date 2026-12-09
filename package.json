@@ -30,20 +30,25 @@
     "better-sqlite3": "^12.6.2",
     "chalk": "^5.6.2",
     "ethers": "^6.16.0",
-    "figlet": "^1.10.0",
-    "flowmcp": "git+https://github.com/FlowMCP/flowmcp-core.git#8dab10b884532128748046395c1f0b249b32569b",
-    "flowmcp-grading": "github:FlowMCP/flowmcp-grading#be904821dc086b01e731243ca9d5fd20a289e03d",
+    "figlet": "^1.11.3",
+    "flowmcp": "git+https://github.com/FlowMCP/flowmcp-core.git#f529e15e2fd51db645401a6f0bef1367469301c7",
+    "flowmcp-grading": "github:FlowMCP/flowmcp-grading#cda78f18e7de38f2cc659f3f9c21b14d4a5eec7b",
     "geo-csv-tsv-toolkit": "git+https://github.com/FlowMCP/geo-csv-tsv-toolkit.git#5d5e51f8d88a35a20dc44489958e5f376e1674eb",
     "geo-dzt-toolkit": "git+https://github.com/FlowMCP/geo-dzt-toolkit.git#9f1d52c9b4f9372bd3749ebb0bb53b48e22a364d",
     "geo-geojson-toolkit": "git+https://github.com/FlowMCP/geo-geojson-toolkit.git#af764638f215083da52be785b8e276fa98217b02",
-    "geo-gtfs-toolkit": "git+https://github.com/FlowMCP/geo-gtfs-toolkit.git#b868e612dc74c70e6401c9568a044f61ce80cede",
+    "geo-gtfs-toolkit": "git+https://github.com/FlowMCP/geo-gtfs-toolkit.git#fb5dc14350c88750482523b88e087f6cf5adf067",
     "geo-idbridge-toolkit": "git+https://github.com/FlowMCP/geo-idbridge-toolkit.git#af8e57fccea2ec0716c09acb131b72f73f13f8db",
-    "geo-osm-toolkit": "git+https://github.com/FlowMCP/geo-osm-toolkit.git#6374759262658bf58c41718a0b145d63f9c3d5c2",
+    "geo-osm-toolkit": "git+https://github.com/FlowMCP/geo-osm-toolkit.git#d49af3901be1de6c760b80c9daad2d1ecf733218",
     "geo-zhv-toolkit": "git+https://github.com/FlowMCP/geo-zhv-toolkit.git#10372245125e60472e64ba69fa575f91373215e0",
     "inquirer": "^12.3.0"
   },
   "devDependencies": {
     "@jest/globals": "^30.0.0",
     "jest": "^30.0.0"
+  },
+  "overrides": {
+    "glob": "^14.0.7",
+    "minimatch": "^11.0.10",
+    "ws": "^8.23.1"
   }
 }
