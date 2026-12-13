@@ -9,6 +9,7 @@ import { CliOutput } from '../lib/CliOutput.mjs'
 import { EnvResolver } from '../lib/EnvResolver.mjs'
 import { CliBase } from '../lib/CliBase.mjs'
 import { AllowlistCommand } from './AllowlistCommand.mjs'
+import { HandlerResolver } from '../lib/HandlerResolver.mjs'
 
 
 // Memo 152 / PRD-021 (E-04, E-05) — the `flowmcp private call <schema-path> <tool> '{json}'`
@@ -81,10 +82,12 @@ class PrivateCommand {
         //     strict fail-loud coded errors (LST-001/HND-001/LIB-001) ---
         let loaded
         try {
+            const { resourcesFolder } = HandlerResolver.resourcesFolder()
             loaded = await Pipeline.load( {
                 'filePath': resolvedPath,
                 'listsDir': resolvedListsDir,
                 'resolveBases': resolveBases,
+                'resourcesFolder': resourcesFolder,
                 'skipScan': false,
                 'strict': true
             } )

@@ -16,6 +16,18 @@ for removal with the next major release. They are intentional, not oversights:
   command instead of acting. Fresh deprecation UX that users still rely on for the hint.
   *Keep through the split, remove with the next major.*
 
+## Unreleased
+
+### Changed
+- Handlers are built with the schema `main` and a resources folder. Core passes both to the
+  environment manager that schema handler factories receive. The folder is
+  `${FLOWMCP_RESOURCES}` when set, otherwise `~/.flowmcp/resources`.
+- Route names come from `main.tools`; the handler factory is no longer called a second time
+  to discover them, so a failing factory surfaces its coded error instead of empty handlers.
+- `private call` passes the resources folder to the pipeline as well.
+- Pins: flowmcp-core with the environment manager, flowmcp-grading on the same core,
+  geo-osm-toolkit 0.3.0 with the shared geo helpers.
+
 ## 4.8.0 — 2026-06-20 (Memos 119 + 128 + 141)
 
 ### Added

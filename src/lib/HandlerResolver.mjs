@@ -7,6 +7,7 @@ import { CliOutput } from './CliOutput.mjs'
 import { OrgInternalLibs } from './OrgInternalLibs.mjs'
 import { ListsCommand } from '../commands/ListsCommand.mjs'
 import { AllowlistCommand } from '../commands/AllowlistCommand.mjs'
+import { PathVariableResolver } from '../path/resolvePathVariables.mjs'
 
 
 // Memo 152 / PRD-019 (D-09, "handler-libraries" cluster) — #resolveHandlers, extracted from
@@ -55,10 +56,14 @@ class HandlerResolver {
             const { libraries: resolvedLibraries } = await HandlerResolver.#resolveLibraries( { main, filePath } )
             libraries = resolvedLibraries
 
-            const tempHandlers = handlersFn( { sharedLists, libraries } )
-            const allRouteNames = Object.keys( tempHandlers || {} )
+            // The handler factory runs exactly once, inside core: core freezes main, builds the
+            // environment manager from it and hands the manager to the factory. Route names come
+            // from main.tools (same rule as core Pipeline.load), never from a trial call of the
+            // factory — a factory that needs the manager cannot be called without it.
+            const routeNames = Object.keys( main[ 'tools' ] || {} )
             const resources = main[ 'resources' ] || {}
-            const created = FlowMCP.createHandlers( { handlersFn, sharedLists, libraries, 'routeNames': allRouteNames, resources } )
+            const { resourcesFolder } = HandlerResolver.resourcesFolder()
+            const created = FlowMCP.createHandlers( { handlersFn, main, sharedLists, libraries, routeNames, resources, resourcesFolder } )
             handlerMap = created[ 'handlerMap' ] || {}
             resourceHandlerMap = created[ 'resourceHandlerMap' ] || {}
         } catch( resolveErr ) {
@@ -80,6 +85,16 @@ class HandlerResolver {
         }
 
         return { handlerMap, resourceHandlerMap, libraries }
+    }
+
+
+    // The folder that config.resources entries of a handler are resolved against:
+    // ${FLOWMCP_RESOURCES} (env) or ~/.flowmcp/resources. Core receives it as an absolute
+    // path and reads no environment itself.
+    static resourcesFolder() {
+        const { resolvedPath } = PathVariableResolver.resolvePathVariables( { 'path': '${FLOWMCP_RESOURCES}' } )
+
+        return { 'resourcesFolder': resolvedPath }
     }
 
 
