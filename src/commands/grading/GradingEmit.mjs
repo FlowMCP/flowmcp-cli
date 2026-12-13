@@ -285,6 +285,7 @@ class GradingEmit {
                     'toolName': schemaName,
                     main,
                     handlersFn,
+                    'resourcesFolder': HandlerResolver.resourcesFolder().resourcesFolder,
                     'schemaSnapshotPath': sourcePath,
                     serverParams,
                     sharedLists,

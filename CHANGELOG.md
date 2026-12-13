@@ -29,6 +29,9 @@ for removal with the next major release. They are intentional, not oversights:
   geo-osm-toolkit 0.3.0 with the shared geo helpers.
 
 ### Fixed
+- `grading deterministic` and `grading emit` pass the resources folder to the grading pretest,
+  and flowmcp-grading builds handlers without a trial call of the factory; schemas on the
+  core environment manager can be graded.
 - `call` hints for missing or rejected keys show the env file as `~/...` instead of a full path
   with the user name (`ConfigStore.displayPath`).
 
