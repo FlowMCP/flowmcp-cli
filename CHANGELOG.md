@@ -29,6 +29,11 @@ for removal with the next major release. They are intentional, not oversights:
   geo-osm-toolkit 0.3.0 with the shared geo helpers.
 
 ### Fixed
+- No output of the CLI carries the home directory any more. `OutputRedaction` is installed at start
+  and replaces the home directory with `~` in everything written to stdout and stderr: results,
+  hints, progress lines, `init` output, and messages passed through from core, grading, schemas
+  and add-ons. Before, hints such as `Check API key(s) in /Users/<name>/.flowmcp/.env` exposed the
+  user name to the model that called the tool.
 - `grading deterministic` and `grading emit` pass the resources folder to the grading pretest,
   and flowmcp-grading builds handlers without a trial call of the factory; schemas on the
   core environment manager can be graded.

@@ -14,6 +14,10 @@ import { parseArgs } from 'node:util'
 
 import { FlowMcpCli } from './task/FlowMcpCli.mjs'
 import { appConfig } from './data/config.mjs'
+import { OutputRedaction } from './lib/OutputRedaction.mjs'
+
+
+OutputRedaction.install( { streams: [ process.stdout, process.stderr ] } )
 
 
 const args = parseArgs( {
