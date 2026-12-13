@@ -29,6 +29,8 @@ for removal with the next major release. They are intentional, not oversights:
   geo-osm-toolkit 0.3.0 with the shared geo helpers.
 
 ### Fixed
+- Pins: flowmcp-core 729cd4c (stored resource queries apply declared defaults; answers show the
+  home directory as `~` already in core), flowmcp-grading 4ca4cd9 on the same core.
 - No output of the CLI carries the home directory any more. `OutputRedaction` is installed at start
   and replaces the home directory with `~` in everything written to stdout and stderr: results,
   hints, progress lines, `init` output, and messages passed through from core, grading, schemas
