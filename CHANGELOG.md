@@ -28,6 +28,10 @@ for removal with the next major release. They are intentional, not oversights:
 - Pins: flowmcp-core with the environment manager, flowmcp-grading on the same core,
   geo-osm-toolkit 0.3.0 with the shared geo helpers.
 
+### Fixed
+- `call` hints for missing or rejected keys show the env file as `~/...` instead of a full path
+  with the user name (`ConfigStore.displayPath`).
+
 ### Removed
 - `geo-dzt-toolkit` dependency and its entry in the org-internal library list; the add-on is
   archived and no schema requires it any more.

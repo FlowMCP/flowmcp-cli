@@ -66,6 +66,26 @@ class ConfigStore {
     }
 
 
+    // The inverse of resolvePath for output: a path under the home directory is shown as ~/...,
+    // so tool answers that an LLM reads never carry the user name.
+    static displayPath( { path } ) {
+        if( typeof path !== 'string' || path.length === 0 ) {
+            return { displayPath: path }
+        }
+
+        const home = homedir()
+        if( path === home ) {
+            return { displayPath: '~' }
+        }
+
+        if( path.startsWith( `${ home }/` ) === true ) {
+            return { displayPath: `~/${ path.slice( home.length + 1 ) }` }
+        }
+
+        return { displayPath: path }
+    }
+
+
     // Memo 099 Kap 3/4 — read schemaFolders[] (name + resolved path) from the global config
     static async readSchemaFolders() {
         const globalConfigPath = ConfigStore.globalConfigPath()

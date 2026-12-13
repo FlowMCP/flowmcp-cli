@@ -265,9 +265,10 @@ class CallCommand {
         if( matchedMissingKeys.length > 0 ) {
             const { tools: availableTools } = await SearchCommand.listAvailableTools()
             const otherCount = availableTools.length > 0 ? availableTools.length - 1 : 0
+            const { displayPath: shownEnvPath } = ConfigStore.displayPath( { path: envPath } )
             const result = CliOutput.error( {
                 'error': `Tool "${toolName}" is not available — missing key(s): ${matchedMissingKeys.join( ', ' )}.`,
-                'fix': `Add the key(s) to ${envPath}. ${otherCount} other tool(s) remain callable.`
+                'fix': `Add the key(s) to ${shownEnvPath}. ${otherCount} other tool(s) remain callable.`
             } )
 
             return { result }
@@ -364,10 +365,10 @@ class CallCommand {
                 let fix = null
                 if( hasAuthError ) {
                     const requiredKeys = matchedMain[ 'requiredServerParams' ] || []
-                    const envPath = config[ 'envPath' ] || '~/.flowmcp/.env'
+                    const { displayPath: shownEnvPath } = ConfigStore.displayPath( { path: config[ 'envPath' ] || '~/.flowmcp/.env' } )
 
                     if( requiredKeys.length > 0 ) {
-                        fix = `Check API key(s) in ${envPath}: ${requiredKeys.join( ', ' )}`
+                        fix = `Check API key(s) in ${shownEnvPath}: ${requiredKeys.join( ', ' )}`
                     } else {
                         fix = `Check authentication. No requiredServerParams defined in schema.`
                     }
