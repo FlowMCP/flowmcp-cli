@@ -15,7 +15,6 @@ class OrgInternalLibs {
         'geo-gtfs-toolkit',
         'geo-geojson-toolkit',
         'geo-csv-tsv-toolkit',
-        'geo-dzt-toolkit',
         'geo-zhv-toolkit',
         'geo-idbridge-toolkit',
         'geo-osm-toolkit',

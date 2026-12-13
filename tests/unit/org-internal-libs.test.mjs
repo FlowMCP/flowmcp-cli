@@ -46,13 +46,13 @@ describe( 'OrgInternalLibs', () => {
     describe( 'buildInstallTargets()', () => {
         it( 'builds a per-lib map mixing org-internal and npm libs', () => {
             const { installTargets } = OrgInternalLibs.buildInstallTargets( {
-                libs: [ 'time-csv-toolkit', 'ethers', 'geo-dzt-toolkit' ]
+                libs: [ 'time-csv-toolkit', 'ethers', 'geo-zhv-toolkit' ]
             } )
 
             expect( installTargets ).toEqual( {
                 'time-csv-toolkit': 'github:FlowMCP/time-csv-toolkit',
                 'ethers': 'ethers',
-                'geo-dzt-toolkit': 'github:FlowMCP/geo-dzt-toolkit'
+                'geo-zhv-toolkit': 'github:FlowMCP/geo-zhv-toolkit'
             } )
         } )
 
