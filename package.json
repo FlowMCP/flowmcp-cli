@@ -35,7 +35,7 @@
     "flowmcp-grading": "github:FlowMCP/flowmcp-grading#4ca4cd90a371da330c0e952d55d243f44cbd162f",
     "geo-csv-tsv-toolkit": "git+https://github.com/FlowMCP/geo-csv-tsv-toolkit.git#9899353c0abc4497477fe25c59dcb256314afe4e",
     "geo-geojson-toolkit": "git+https://github.com/FlowMCP/geo-geojson-toolkit.git#762a925008c243301dbf37a047ae5ea9d88a5939",
-    "geo-gtfs-toolkit": "git+https://github.com/FlowMCP/geo-gtfs-toolkit.git#fb5dc14350c88750482523b88e087f6cf5adf067",
+    "geo-gtfs-toolkit": "github:FlowMCP/geo-gtfs-toolkit#23f402cf367e7111212937fc54b969510edb51fc",
     "geo-idbridge-toolkit": "git+https://github.com/FlowMCP/geo-idbridge-toolkit.git#634f8eb323bc45294426dee7b8e0fbf6ce860705",
     "geo-osm-toolkit": "github:FlowMCP/geo-osm-toolkit#dfdf80bacd5ef12fd8dce9cb7ce265ce20e4d97b",
     "geo-zhv-toolkit": "git+https://github.com/FlowMCP/geo-zhv-toolkit.git#01db65d972a51ef86bbfaa6a568fadcd5cc899bb",
