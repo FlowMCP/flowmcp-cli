@@ -1,11 +1,11 @@
 import { mkdir, rename } from 'node:fs/promises'
 import { resolve, dirname, join } from 'node:path'
 import { homedir } from 'node:os'
-import { pathToFileURL } from 'node:url'
 import { existsSync } from 'node:fs'
 
 import Database from 'better-sqlite3'
 import inquirer from 'inquirer'
+import { ScannedImport } from 'flowmcp'
 
 import { ConfigStore } from '../lib/ConfigStore.mjs'
 import { FsUtils } from '../lib/FsUtils.mjs'
@@ -30,8 +30,8 @@ class ResourceCommand {
 
         let schemaModule
         try {
-            const fileUrl = pathToFileURL( resolvedPath ).href
-            schemaModule = await import( fileUrl )
+            const { module } = await ScannedImport.load( { filePath: resolvedPath, profile: 'schema' } )
+            schemaModule = module
         } catch( err ) {
             const result = CliOutput.error( {
                 'error': `SQL-015 resourceCreate: Failed to load schema: ${err.message}`,
@@ -195,8 +195,7 @@ class ResourceCommand {
         await schemaFiles
             .reduce( ( promise, filePath ) => promise.then( async () => {
                 try {
-                    const fileUrl = pathToFileURL( filePath ).href
-                    const schemaModule = await import( fileUrl )
+                    const { module: schemaModule } = await ScannedImport.load( { filePath, profile: 'schema' } )
                     const main = schemaModule[ 'main' ]
 
                     if( !main || !main[ 'resources' ] ) {

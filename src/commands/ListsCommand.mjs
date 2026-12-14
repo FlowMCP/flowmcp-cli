@@ -1,9 +1,8 @@
 import { readFile, readdir, access } from 'node:fs/promises'
 import { join, resolve, dirname } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { constants, existsSync } from 'node:fs'
 
-import { FlowMCP } from 'flowmcp'
+import { FlowMCP, ScannedImport } from 'flowmcp'
 
 import { appConfig } from '../data/config.mjs'
 import { ConfigStore } from '../lib/ConfigStore.mjs'
@@ -60,7 +59,7 @@ class ListsCommand {
                         const filePath = join( listsDir, file )
 
                         try {
-                            const mod = await import( pathToFileURL( filePath ).href )
+                            const { module: mod } = await ScannedImport.load( { filePath, profile: 'list' } )
                             const listObj = Object.values( mod )
                                 .find( ( v ) => v && typeof v === 'object' && v[ 'meta' ] && Array.isArray( v[ 'entries' ] ) )
 
@@ -200,11 +199,10 @@ class ListsCommand {
             return { result }
         }
 
-        const fileUrl = pathToFileURL( listFilePath ).href
         let listObj
 
         try {
-            const mod = await import( fileUrl )
+            const { module: mod } = await ScannedImport.load( { filePath: listFilePath, profile: 'list' } )
             listObj = Object.values( mod )
                 .find( ( v ) => v && typeof v === 'object' && v[ 'meta' ] && Array.isArray( v[ 'entries' ] ) )
         } catch {
@@ -348,7 +346,7 @@ class ListsCommand {
 
                         let schemaMain
                         try {
-                            const mod = await import( pathToFileURL( filePath ).href )
+                            const { module: mod } = await ScannedImport.load( { filePath, profile: 'schema' } )
                             schemaMain = mod[ 'main' ] || null
                         } catch( err ) {
                             process.stderr.write( `CLI-011 listsRefs: schema import failed: ${err.message}\n` )

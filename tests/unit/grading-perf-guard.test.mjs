@@ -1,11 +1,11 @@
-import { describe, it, expect, afterEach, beforeEach } from '@jest/globals'
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
-import { existsSync } from 'node:fs'
-import { join, dirname } from 'node:path'
+import { describe, it, expect, afterEach, beforeEach, jest } from '@jest/globals'
+import { mkdtemp } from 'node:fs/promises'
+import { join, dirname, basename } from 'node:path'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 
 import { FlowMcpCli } from '../../src/task/FlowMcpCli.mjs'
+import { SchemaLoader } from 'flowmcp'
 import { ModuleRegistry } from '../../src/lib/ModuleRegistry.mjs'
 import * as realGrading from 'flowmcp-grading'
 import { seedGradingSchemaFolder } from '../helpers/seed-grading-source.mjs'
@@ -20,12 +20,13 @@ const perfFixture = join( here, '..', 'integration', 'fixtures', 'grading-perfpr
 // (#loadSchema -> dynamic import) only the file(s) that declare the target
 // namespace; all other files are excluded by the cheap regex namespace probe.
 //
-// #loadSchema is a private static method and cannot be spied directly. Instead the
-// fixtures record their own module evaluation (the expensive compile) into a side-
-// channel log named by PERF_COMPILE_LOG. The fixture set is 1 target ('perfprobe')
-// + 3 decoys (distinct namespaces). Asserting the log contains ONLY the target —
-// and at most 2 compiles total — is the faithful perf guarantee: if the regex
-// narrowing regressed to compile-everything, the decoys would appear in the log.
+// #loadSchema is a private static method and cannot be spied directly, but every compile
+// goes through core SchemaLoader.load (scan, then import()). The test counts those calls
+// per file. The fixture set is 1 target ('perfprobe', target.mjs) + 3 decoys (distinct
+// namespaces). Asserting only target.mjs is loaded — at most twice — is the faithful perf
+// guarantee: if the regex narrowing regressed to compile-everything, the decoys would be
+// loaded too. (The fixtures used to log their own evaluation via node:fs and
+// process.env; core now rejects such files on every load path, so they stay clean.)
 
 
 function gradingWithStubbedPretest() {
@@ -58,18 +59,15 @@ async function freshCwd() {
 
 
 describe( 'gradingDeterministic — perf guard (compile only the target namespace)', () => {
-    let logPath = null
+    let loadSpy = null
 
-    beforeEach( async () => {
-        const dir = await mkdtemp( join( tmpdir(), 'perf-compile-log-' ) )
-        logPath = join( dir, 'compiles.log' )
-        await writeFile( logPath, '', 'utf-8' )
-        process.env.PERF_COMPILE_LOG = logPath
+    beforeEach( () => {
+        loadSpy = jest.spyOn( SchemaLoader, 'load' )
     } )
 
     afterEach( () => {
         ModuleRegistry.inject( { grading: null } )
-        delete process.env.PERF_COMPILE_LOG
+        loadSpy.mockRestore()
     } )
 
     it( 'compiles only the target file, never the decoys (<=2 compiles, 0 decoys)', async () => {
@@ -82,16 +80,14 @@ describe( 'gradingDeterministic — perf guard (compile only the target namespac
 
         expect( result.validate.status ).toBe( true )
 
-        expect( existsSync( logPath ) ).toBe( true )
-        const compiled = ( await readFile( logPath, 'utf-8' ) )
-            .split( '\n' )
-            .map( ( line ) => line.trim() )
-            .filter( ( line ) => line.length > 0 )
+        const compiled = loadSpy.mock.calls
+            .map( ( [ args ] ) => basename( args[ 'filePath' ] ) )
+            .filter( ( file ) => [ 'target.mjs', 'decoyone.mjs', 'decoytwo.mjs', 'decoythree.mjs' ].includes( file ) )
 
         const decoys = compiled
-            .filter( ( ns ) => ns !== 'perfprobe' )
+            .filter( ( file ) => file !== 'target.mjs' )
         const targetCompiles = compiled
-            .filter( ( ns ) => ns === 'perfprobe' )
+            .filter( ( file ) => file === 'target.mjs' )
 
         // The resolver must NOT compile any decoy file (would prove O(N) regression).
         expect( decoys ).toEqual( [] )

@@ -1,12 +1,6 @@
 // Memo 119 P1 / PRD-1.1 — perf-guard DECOY fixture (distinct namespace).
-// If the resolver ever compiles this (regex narrowing regressed to O(N)), its
-// module body fires and 'decoyone' lands in PERF_COMPILE_LOG -> the test fails.
-import { appendFileSync } from 'node:fs'
-
-if( process.env.PERF_COMPILE_LOG ) {
-    appendFileSync( process.env.PERF_COMPILE_LOG, 'decoyone\n' )
-}
-
+// If the resolver ever compiles this (regex narrowing regressed to O(N)), core
+// SchemaLoader.load is called for this file -> the test fails.
 const main = {
     namespace: 'decoyone',
     name: 'decoyone',

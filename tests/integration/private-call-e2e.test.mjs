@@ -19,8 +19,8 @@ import { SchemaLoaderBridge } from '../../src/lib/SchemaLoaderBridge.mjs'
 //   Zusage 1 — the private path scans BEFORE import(); a forbidden pattern aborts, no load.
 //   Zusage 2 — a clean executeRequest schema (Mail-SQLite reference style) runs via private call.
 //   Zusage 3 — a private fixture appears in NEITHER list NOR search NOR the serve tool source.
-//   Zusage 4 — the TRUSTED path still loads geo.mjs/inkar.mjs-style schemas (real top-level
-//              imports) scan-free, while the SAME file is rejected on the private path (F16=A).
+//   Zusage 4 — a schema with a real top-level import is rejected on EVERY path: core scans
+//              before import() on the catalog path too, so a registered folder is no exemption.
 //   Zusage 5 — an unresolvable requiredLibrary fails loud with LIB-001 on the private path
 //              (Memo-150 model, no silent allowlist fallback).
 //   H-12     — a private fixture WITH a markdown resource validates via the v4 MainValidator
@@ -44,8 +44,8 @@ const cwd = process.cwd()
 
 
 beforeAll( async () => {
-    // Two registered (trusted) schemaFolders[] sources: the plain public fixture and the
-    // geo/inkar-style import fixture. list/search/serve enumerate exactly these — the
+    // Two registered schemaFolders[] sources: the plain public fixture and a fixture with a
+    // real top-level import (rejected by the scan, so it must never be enumerated). list/search/serve enumerate exactly these — the
     // private fixtures (privfix/privdanger/privnolib/privmd) must NEVER appear alongside
     // them. Written into the per-suite mocked home, never the real ~/.flowmcp.
     const globalConfigDir = join( homedir(), '.flowmcp' )
@@ -122,20 +122,24 @@ describe( 'E-08 Zusage 3 — structural invisibility across list, search AND ser
         const namespaces = schemas.map( ( entry ) => entry[ 'main' ][ 'namespace' ] )
 
         expect( namespaces ).toContain( 'pubfix' )
-        expect( namespaces ).toContain( 'trustimp' )
         expect( namespaces ).not.toContain( 'privfix' )
         expect( namespaces ).not.toContain( 'privmd' )
     } )
 } )
 
 
-describe( 'E-08 Zusage 4 — the trusted path loads geo/inkar-style imports scan-free (F16=A)', () => {
-    it( 'a registered schema with a real top-level import loads and appears in list', async () => {
-        // The trusted-import fixture carries `import { createHash } from "node:crypto"` at the
-        // top level (geo.mjs:12-13 / inkar.mjs:1-2 analogue). The trusted path never scans, so
-        // it loads and is enumerable.
+describe( 'E-08 Zusage 4 — a registered schema with a real import is rejected on every path', () => {
+    it( 'a registered schema with a real top-level import is neither listed nor served', async () => {
+        // The fixture carries `import { createHash } from "node:crypto"` at the top level. core
+        // scans before import() on the catalog path as well, so the file is never executed and
+        // never enumerated, even though its folder is registered in schemaFolders[].
         const { result: listResult } = await FlowMcpCli.list( { cwd } )
-        expect( JSON.stringify( listResult ) ).toContain( 'trustimp' )
+        expect( JSON.stringify( listResult ) ).not.toContain( 'trustimp' )
+
+        const { schemas } = await SchemaLoaderBridge.resolveAllSchemas()
+        const namespaces = schemas.map( ( entry ) => entry[ 'main' ][ 'namespace' ] )
+        expect( namespaces ).not.toContain( 'trustimp' )
+        expect( namespaces ).toContain( 'pubfix' )
     } )
 
     it( 'the SAME file IS rejected on the private path (the private gate does scan)', async () => {

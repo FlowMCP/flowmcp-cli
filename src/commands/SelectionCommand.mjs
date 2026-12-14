@@ -1,8 +1,7 @@
 import { readdir } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
 
-import { SelectionValidator } from 'flowmcp'
+import { ScannedImport, SelectionValidator } from 'flowmcp'
 
 import { ConfigStore } from '../lib/ConfigStore.mjs'
 import { SchemaSource } from '../lib/SchemaSource.mjs'
@@ -44,8 +43,7 @@ class SelectionCommand {
                 await selectionFiles
                     .reduce( ( innerPromise, filePath ) => innerPromise.then( async () => {
                         try {
-                            const fileUrl = pathToFileURL( filePath ).href
-                            const mod = await import( fileUrl )
+                            const { module: mod } = await ScannedImport.load( { filePath, profile: 'schema' } )
                             const selection = mod[ 'selection' ]
 
                             if( !selection ) {
@@ -114,8 +112,7 @@ class SelectionCommand {
         let fullSelection = null
 
         try {
-            const fileUrl = pathToFileURL( matched[ 'file' ] ).href
-            const mod = await import( fileUrl )
+            const { module: mod } = await ScannedImport.load( { filePath: matched[ 'file' ], profile: 'schema' } )
             fullSelection = mod[ 'selection' ]
         } catch( error ) {
             const result = {
@@ -142,8 +139,8 @@ class SelectionCommand {
         let mod = null
 
         try {
-            const fileUrl = pathToFileURL( resolvedPath ).href
-            mod = await import( fileUrl )
+            const { module } = await ScannedImport.load( { filePath: resolvedPath, profile: 'schema' } )
+            mod = module
         } catch( error ) {
             const result = {
                 'status': false,

@@ -1,7 +1,6 @@
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
 
-import { FlowMCP } from 'flowmcp'
+import { FlowMCP, ScannedImport } from 'flowmcp'
 
 import { appConfig } from '../data/config.mjs'
 import { ConfigStore } from '../lib/ConfigStore.mjs'
@@ -316,7 +315,7 @@ class SearchCommand {
                         const filePath = join( schemasBaseDir, sourceName, sharedFile )
 
                         try {
-                            const mod = await import( pathToFileURL( filePath ).href )
+                            const { module: mod } = await ScannedImport.load( { filePath, profile: 'list' } )
                             let exportedArray = Object.values( mod )
                                 .find( ( v ) => Array.isArray( v ) )
 
