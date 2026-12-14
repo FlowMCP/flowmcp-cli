@@ -245,6 +245,9 @@ Before a call runs, the JSON input is checked against the tool's parameter defin
 the MCP path: omitted parameters with a declared `default(...)` are filled, and values outside
 `min`/`max`/`length` or the enum stop the call with `CAL-002` (`PRV-011` for `private call`).
 
+A successful answer carries `status`, `content` and `messages`. `messages` holds the coded notes and
+warnings (`INFO`, `WARNING`) the handler raised; it is empty when there is nothing to report.
+
 ### Diagnostics
 
 | Command | Description |

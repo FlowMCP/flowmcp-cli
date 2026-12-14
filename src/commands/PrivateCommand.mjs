@@ -212,7 +212,8 @@ class PrivateCommand {
         const result = {
             'status': true,
             'toolName': wireToolName,
-            'content': struct[ 'data' ]
+            'content': struct[ 'data' ],
+            'messages': struct[ 'messages' ]
         }
 
         return { result }
@@ -267,7 +268,8 @@ class PrivateCommand {
         const result = {
             'status': true,
             'toolName': wireToolName,
-            'content': struct[ 'data' ]
+            'content': struct[ 'data' ],
+            'messages': struct[ 'messages' ]
         }
 
         return { result }

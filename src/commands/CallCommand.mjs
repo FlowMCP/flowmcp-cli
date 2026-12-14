@@ -346,6 +346,7 @@ class CallCommand {
                     'status': true,
                     'toolName': matchedToolName,
                     'content': cachedData,
+                    'messages': [],
                     'cache': {
                         'hit': true,
                         'fetchedAt': meta[ 'fetchedAt' ],
@@ -413,8 +414,9 @@ class CallCommand {
             const contentData = fetchResult[ 'data' ] !== undefined && fetchResult[ 'data' ] !== null
                 ? fetchResult[ 'data' ]
                 : fetchResult
+            const messages = fetchResult[ 'messages' ]
 
-            if( isCacheable ) {
+            if( isCacheable && messages.length === 0 ) {
                 const { cacheKey } = HttpCache.buildCacheKey( {
                     namespace,
                     'routeName': matchedRouteName,
@@ -430,6 +432,7 @@ class CallCommand {
                     'status': true,
                     'toolName': matchedToolName,
                     'content': contentData,
+                    messages,
                     'cache': {
                         'hit': false,
                         'stored': true,
@@ -443,7 +446,8 @@ class CallCommand {
             const result = {
                 'status': true,
                 'toolName': matchedToolName,
-                'content': contentData
+                'content': contentData,
+                messages
             }
 
             return { result }

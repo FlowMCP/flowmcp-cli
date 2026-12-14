@@ -29,6 +29,10 @@ for removal with the next major release. They are intentional, not oversights:
   geo-osm-toolkit 0.3.0 with the shared geo helpers.
 
 ### Fixed
+- `call` and `private call` return `messages` on success too. Before, a successful answer carried
+  only `content`, so notes and warnings a handler raised (`INFO`, `WARNING`) never reached the
+  caller. `call` stores an answer in the HTTP cache only when it has no messages; a cache hit
+  therefore answers `messages: []`.
 - `call` and `private call` apply a tool's parameter definitions before the handlers run, the same
   zod definitions the MCP path uses (`ParamSchema`): declared `default(...)` values fill omitted
   parameters, and `min`/`max`/`length`/enum are checked. A violation stops the call with `CAL-002`
