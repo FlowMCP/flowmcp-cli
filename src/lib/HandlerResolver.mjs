@@ -1,8 +1,5 @@
-import { dirname, resolve } from 'node:path'
-
 import { FlowMCP, LibraryLoader } from 'flowmcp'
 
-import { CliBase } from './CliBase.mjs'
 import { CliOutput } from './CliOutput.mjs'
 import { OrgInternalLibs } from './OrgInternalLibs.mjs'
 import { ListsCommand } from '../commands/ListsCommand.mjs'
@@ -24,7 +21,7 @@ class HandlerResolver {
         let libraries = {}
 
         if( !handlersFn ) {
-            const { libraries: resourceLibraries } = await HandlerResolver.#resolveLibraries( { main, filePath } )
+            const { libraries: resourceLibraries } = await HandlerResolver.#resolveLibraries( { main } )
 
             return { handlerMap, resourceHandlerMap, libraries: resourceLibraries }
         }
@@ -53,7 +50,7 @@ class HandlerResolver {
                 }
             }
 
-            const { libraries: resolvedLibraries } = await HandlerResolver.#resolveLibraries( { main, filePath } )
+            const { libraries: resolvedLibraries } = await HandlerResolver.#resolveLibraries( { main } )
             libraries = resolvedLibraries
 
             // The handler factory runs exactly once, inside core: core freezes main, builds the
@@ -101,7 +98,7 @@ class HandlerResolver {
     // Resolves main.requiredLibraries from the ordered bases (see the comment inside).
     // Also used for resource-only schemas (no handlersFn): a DuckDB resource receives
     // its driver '@duckdb/node-api' from here.
-    static async #resolveLibraries( { main, filePath } ) {
+    static async #resolveLibraries( { main } ) {
         let libraries = {}
 
         const requiredLibraries = main[ 'requiredLibraries' ] || []
@@ -110,23 +107,21 @@ class HandlerResolver {
             // (LIB-001 not-installed / LIB-BINDING installed-but-unloadable / LIB-002 per-base miss)
             // is delegated to core LibraryLoader.resolveExternal — the CLI no longer re-orchestrates
             // library loading. The CLI keeps ownership of the allowlist gate (folder presence,
-            // Memo 150 F7) by COMPUTING the ordered resolution bases and passing them to core:
-            //   allowed-libraries FIRST (user-owned, config allowedLibrariesPath — where the 49
-            //   external libs live and where `npm install --prefix` puts them), then the CLI base
-            //   (ships ethers/better-sqlite3), then the schema dir (local dev). First hit wins.
-            // core stays env-free (it reads no config; it receives the paths). LIB-001 stays coded
-            // (re-thrown by the catch below); LIB-BINDING stays uncoded (logs+degrades — a broken
-            // binding needs a rebuild, not an install). The LIB-002 emit is wired to CliOutput.
+            // Memo 150 F7) by passing exactly ONE resolution base to core: the allowed-libraries
+            // folder (user-owned, config allowedLibrariesPath). Neither the CLI's own
+            // dependencies nor the schema folder count — a library is admitted only by being
+            // installed there. core stays env-free (it reads no config; it receives the path).
+            // LIB-001 stays coded (re-thrown by the catch below); LIB-BINDING stays uncoded
+            // (logs+degrades — a broken binding needs a rebuild, not an install). The LIB-002
+            // emit is wired to CliOutput.
             const { allowedLibrariesBase } = await AllowlistCommand.resolveAllowedLibrariesBase()
-            const { resolveBase } = CliBase.resolveBase()
-            const schemaBase = dirname( resolve( filePath ) )
             // Memo 152 / PRD-027 (doctor gap b) — hand core the per-lib install tokens so a
             // LIB-001 throw shows `github:FlowMCP/<repo>` for org-internal libs (not on npm),
             // never a bare `npm install <name>` that would 404.
             const { installTargets } = OrgInternalLibs.buildInstallTargets( { libs: requiredLibraries } )
             const resolved = await LibraryLoader.resolveExternal( {
                 'requiredLibraries': requiredLibraries,
-                'resolveBases': [ allowedLibrariesBase, resolveBase, schemaBase ],
+                'resolveBases': [ allowedLibrariesBase ],
                 'installHintBase': allowedLibrariesBase,
                 'installTargets': installTargets,
                 'emit': ( { code, location, err } ) => CliOutput.emitCoded( { code, location, err } )

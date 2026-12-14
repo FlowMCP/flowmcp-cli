@@ -17,6 +17,9 @@ const GLOBAL_CONFIG_PATH = join( GLOBAL_CONFIG_DIR, 'config.json' )
 const SOURCE_NAME = 'bindingsrc'
 const SOURCE_DIR = join( GLOBAL_CONFIG_DIR, 'schemas', SOURCE_NAME )
 const BROKEN_LIB = 'broken-native-flowmcp-test'
+// Libraries resolve ONLY from the allowed-libraries folder, so the broken module lives there
+// (inside the isolated test home), not next to the schema.
+const BROKEN_LIB_DIR = join( GLOBAL_CONFIG_DIR, 'allowed-libraries', 'node_modules', BROKEN_LIB )
 
 const SCHEMA = `export const main = {
     namespace: 'bindingsrc',
@@ -50,7 +53,7 @@ beforeAll( async () => {
 
     // A module that resolves (has a package.json) but THROWS at load — the canonical
     // "native binding missing" failure shape.
-    const libDir = join( SOURCE_DIR, 'node_modules', BROKEN_LIB )
+    const libDir = BROKEN_LIB_DIR
     await mkdir( libDir, { recursive: true } )
     await writeFile( join( libDir, 'package.json' ), JSON.stringify( { name: BROKEN_LIB, version: '1.0.0', main: 'index.js' }, null, 4 ), 'utf-8' )
     await writeFile( join( libDir, 'index.js' ), `throw new Error( "Could not locate the bindings file ${BROKEN_LIB}/build/Release/broken_native.node" )\n`, 'utf-8' )
@@ -72,6 +75,7 @@ beforeAll( async () => {
 
 afterAll( async () => {
     await rm( SOURCE_DIR, { recursive: true, force: true } ).catch( () => {} )
+    await rm( BROKEN_LIB_DIR, { recursive: true, force: true } ).catch( () => {} )
     await rm( CWD, { recursive: true, force: true } ).catch( () => {} )
 } )
 

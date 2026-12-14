@@ -1,4 +1,4 @@
-import { basename, dirname, resolve } from 'node:path'
+import { basename } from 'node:path'
 import { existsSync } from 'node:fs'
 
 import { FlowMCP, LibraryLoader } from 'flowmcp'
@@ -75,11 +75,10 @@ class DoctorCommand {
         const missingLibs = new Set()
         const bindingLibs = new Set()
         const envKeysNeeded = new Set()
-        // Memo 150 — measure the SAME resolution chain the real load path uses (allowed-libraries
-        // first, then the CLI base, then the schema dir), so doctor reflects runtime reality and its
+        // Memo 150 — measure the SAME resolution base the real load path uses: the allowed-libraries
+        // folder only (no CLI base, no schema dir), so doctor reflects runtime reality and its
         // install hint points at the user-owned folder.
         const { allowedLibrariesBase } = await AllowlistCommand.resolveAllowedLibrariesBase()
-        const { resolveBase } = CliBase.resolveBase()
 
         await schemas
             .reduce( ( promise, entry ) => promise.then( async () => {
@@ -120,11 +119,9 @@ class DoctorCommand {
                     // require.resolve. LibraryLoader.probe classifies each lib the way the runtime
                     // (#loadOneFromBases) does: a native lib that resolves but fails to dlopen lands in
                     // loadFailed (LIB-BINDING, needs a rebuild) instead of falsely reporting green.
-                    const { filePath } = await SchemaSource.resolveSchemaFilePath( { schemaRef: file } )
-                    const schemaBase = filePath ? dirname( resolve( filePath ) ) : resolveBase
                     const { notInstalled, loadFailed } = await LibraryLoader.probe( {
                         requiredLibraries,
-                        resolveBases: [ allowedLibrariesBase, resolveBase, schemaBase ]
+                        resolveBases: [ allowedLibrariesBase ]
                     } )
 
                     notInstalled
@@ -162,7 +159,7 @@ class DoctorCommand {
             // failures are installed-but-unloadable native bindings.
             'code': libraryFailures.length === 0 ? null : ( missingLibs.size > 0 ? 'LIB-001' : 'LIB-BINDING' ),
             'detail': libraryFailures.length === 0
-                ? 'all requiredLibraries load from allowed-libraries or the CLI base'
+                ? 'all requiredLibraries load from allowed-libraries'
                 : `${libraryFailures.length} unloadable: ${libraryFailures.slice( 0, 8 ).join( '; ' )}`
         } )
 

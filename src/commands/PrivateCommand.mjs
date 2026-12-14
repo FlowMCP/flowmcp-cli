@@ -20,8 +20,8 @@ import { ParamSchema } from '../lib/ParamSchema.mjs'
 // nor runs the catalog merge/registration machinery, and never rebuilds the old CLI statics
 // chain — the invisibility follows from that.
 //
-// The load runs through the core v4 Pipeline.load with the SECURITY SCAN ACTIVE (skipScan:false —
-// the private path IS the scan gate; trusted schemaFolders[] loads stay scan-free) and strict
+// The load runs through the core v4 Pipeline.load — core scans every file before import() on
+// every load path, so this path and the catalog path share the same gate — with strict
 // fail-loud coded errors (LST-001/HND-001/LIB-001, F17=A). Execution is via FlowMCP.fetch on the
 // v4 surface — making the private leaf the first production consumer of the v4 Pipeline (research-03
 // A1). The CLI keeps only path/~ resolution, env->serverParams (core stays env-free) and output.
@@ -67,19 +67,19 @@ class PrivateCommand {
         // --- env -> the CLI stays the sole env consumer; core is env-free ---
         const { envObject } = await EnvResolver.resolveEnv( { cwd } )
 
-        // --- E-07 (F17=A, Memo 150) — library gate: compute the ordered resolution chain
-        //     CLI-side and hand it to core. Same chain the normal call path uses
-        //     (HandlerResolver): allowed-libraries FIRST (user-owned, config
-        //     allowedLibrariesPath), then the CLI base (ships ethers/better-sqlite3), then
-        //     the schema dir. core stays env-free — it receives the bases, reads no config.
-        //     An unresolvable requiredLibrary fails loud as LIB-001 (strict:true below);
-        //     the silent Pipeline "default allowlist" fallback is gone (No-Silent-Defaults).
+        // --- the schema folder anchors resource databases (executeResourceQuery) ---
         const schemaDir = dirname( resolvedPath )
-        const { allowedLibrariesBase } = await AllowlistCommand.resolveAllowedLibrariesBase()
-        const { resolveBase } = CliBase.resolveBase()
-        const resolveBases = [ allowedLibrariesBase, resolveBase, schemaDir ]
 
-        // --- load through core v4 Pipeline.load: SCAN ACTIVE (skipScan:false),
+        // --- E-07 (F17=A, Memo 150) — library gate: the allowed-libraries folder (user-owned,
+        //     config allowedLibrariesPath) is the ONLY resolution base, the same one the
+        //     normal call path uses (HandlerResolver). Neither the CLI's own dependencies nor
+        //     a folder next to the private schema count. core stays env-free — it receives
+        //     the base, reads no config. An unresolvable requiredLibrary fails loud as
+        //     LIB-001 (strict:true below).
+        const { allowedLibrariesBase } = await AllowlistCommand.resolveAllowedLibrariesBase()
+        const resolveBases = [ allowedLibrariesBase ]
+
+        // --- load through core v4 Pipeline.load (core scans before import()),
         //     strict fail-loud coded errors (LST-001/HND-001/LIB-001) ---
         let loaded
         try {
@@ -89,7 +89,6 @@ class PrivateCommand {
                 'listsDir': resolvedListsDir,
                 'resolveBases': resolveBases,
                 'resourcesFolder': resourcesFolder,
-                'skipScan': false,
                 'strict': true
             } )
         } catch( err ) {

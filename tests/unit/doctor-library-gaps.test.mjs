@@ -83,9 +83,9 @@ describe( 'PRD-027 doctor gap (a) — module-present does a real load (dlopen tr
         await mkdir( providerDir, { recursive: true } )
         await writeFile( join( providerDir, 'binding.mjs' ), BROKEN_LIB_SCHEMA, 'utf-8' )
 
-        // The broken native module lives in the SCHEMA dir node_modules, so the schema-dir base of
-        // the resolution chain resolves it — and the real load throws (dlopen failure shape).
-        const libDir = join( providerDir, 'node_modules', BROKEN_LIB )
+        // The broken native module lives in the allowed-libraries folder of the test home — the
+        // only resolution base — so it resolves and the real load throws (dlopen failure shape).
+        const libDir = join( testHome.globalConfigDir, 'allowed-libraries', 'node_modules', BROKEN_LIB )
         await mkdir( libDir, { recursive: true } )
         await writeFile( join( libDir, 'package.json' ), JSON.stringify( { name: BROKEN_LIB, version: '1.0.0', main: 'index.js' }, null, 4 ), 'utf-8' )
         await writeFile( join( libDir, 'index.js' ), `throw new Error( "Could not locate the bindings file ${BROKEN_LIB}/build/Release/broken_native.node" )\n`, 'utf-8' )
@@ -147,5 +147,55 @@ describe( 'PRD-027 doctor gap (b) — install hint uses github:FlowMCP for an or
         expect( result[ 'fix' ] ).toContain( 'github:FlowMCP/time-csv-toolkit' )
         // The bare-name form (npm install ... time-csv-toolkit) must NOT be used for an org lib.
         expect( result[ 'fix' ] ).not.toMatch( /npm install --prefix \S+ time-csv-toolkit(\s|$)/ )
+    } )
+} )
+
+
+// A library is admitted only by being installed in the allowed-libraries folder. A package that
+// sits in node_modules next to the schema (or in the CLI's own dependencies) does not count.
+describe( 'allowed-libraries is the only resolution base', () => {
+    const SIDE_LIB = 'side-lib-doctor-test'
+    const SIDE_LIB_SCHEMA = BROKEN_LIB_SCHEMA
+        .replace( 'bindingns', 'sidelibns' )
+        .replace( `'${BROKEN_LIB}'`, `'${SIDE_LIB}'` )
+    const testHome = createTestHome( { suite: 'doctor-side-lib' } )
+    const CWD = join( testHome.root, 'cwd' )
+    const base = join( testHome.root, 'schemasSideLib', 'v4.0.0' )
+    const providerDir = join( base, 'providers', 'sidelibns' )
+
+    beforeAll( async () => {
+        await testHome.setup()
+
+        const globalConfig = {
+            'envPath': join( testHome.globalConfigDir, '.env' ),
+            'initialized': '2026-12-14T00:00:00.000Z',
+            'schemaFolders': [ { 'name': 'sidelibfolder', 'path': '~/schemasSideLib/v4.0.0' } ]
+        }
+        await writeFile( testHome.globalConfigPath, JSON.stringify( globalConfig, null, 4 ), 'utf-8' )
+        await writeFile( join( testHome.globalConfigDir, '.env' ), '', 'utf-8' )
+
+        await mkdir( providerDir, { recursive: true } )
+        await writeFile( join( providerDir, 'side.mjs' ), SIDE_LIB_SCHEMA, 'utf-8' )
+
+        // A loadable package right next to the schema — it must NOT be picked up.
+        const libDir = join( providerDir, 'node_modules', SIDE_LIB )
+        await mkdir( libDir, { recursive: true } )
+        await writeFile( join( libDir, 'package.json' ), JSON.stringify( { name: SIDE_LIB, version: '1.0.0', main: 'index.js' }, null, 4 ), 'utf-8' )
+        await writeFile( join( libDir, 'index.js' ), 'module.exports = { marker: "side" }\n', 'utf-8' )
+
+        await mkdir( CWD, { recursive: true } )
+    } )
+
+    afterAll( async () => {
+        await testHome.teardown()
+    } )
+
+    it( 'reports LIB-001 for a package that only exists next to the schema', async () => {
+        const { result } = await FlowMcpCli.doctor( { cwd: CWD } )
+
+        const byName = checksByName( { result } )
+        expect( byName[ 'module-present' ][ 'ok' ] ).toBe( false )
+        expect( byName[ 'module-present' ][ 'code' ] ).toBe( 'LIB-001' )
+        expect( byName[ 'module-present' ][ 'detail' ] ).toContain( SIDE_LIB )
     } )
 } )
