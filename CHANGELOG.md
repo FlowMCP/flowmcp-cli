@@ -29,6 +29,14 @@ for removal with the next major release. They are intentional, not oversights:
   geo-osm-toolkit 0.3.0 with the shared geo helpers.
 
 ### Fixed
+- `call` and `private call` apply a tool's parameter definitions before the handlers run, the same
+  zod definitions the MCP path uses (`ParamSchema`): declared `default(...)` values fill omitted
+  parameters, and `min`/`max`/`length`/enum are checked. A violation stops the call with `CAL-002`
+  (`call`) or `PRV-011` (`private call`), naming every bad parameter. Before, both passed the raw
+  JSON to `FlowMCP.fetch`, so handlers saw no defaults and unchecked values; schemas papered over it
+  with fallbacks such as `payload.limit || 20`. Only `{{USER_PARAM}}` parameters are checked, a
+  given value is passed on unchanged, and an enum whose shared-list token cannot be resolved stays
+  unchecked.
 - Pins: flowmcp-core 729cd4c (stored resource queries apply declared defaults; answers show the
   home directory as `~` already in core), flowmcp-grading 4ca4cd9 on the same core.
 - No output of the CLI carries the home directory any more. `OutputRedaction` is installed at start

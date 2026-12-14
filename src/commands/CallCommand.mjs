@@ -10,6 +10,7 @@ import { SchemaLoaderBridge } from '../lib/SchemaLoaderBridge.mjs'
 import { HttpCache } from '../lib/HttpCache.mjs'
 import { HandlerResolver } from '../lib/HandlerResolver.mjs'
 import { NamespaceIndex } from '../lib/NamespaceIndex.mjs'
+import { ParamSchema } from '../lib/ParamSchema.mjs'
 import { ListsCommand } from './ListsCommand.mjs'
 import { SearchCommand } from './SearchCommand.mjs'
 import { SqliteGtfsRuntime } from '../addons/SqliteGtfsRuntime.mjs'
@@ -305,6 +306,27 @@ class CallCommand {
 
             return { result }
         }
+
+        // Same zod definitions as the MCP path: declared defaults are filled, min/max/enum are
+        // checked, before the cache key and the handlers see the parameters.
+        const { userParams: checkedParams, issues: paramIssues } = ParamSchema.apply( {
+            'namespace': matchedMain[ 'namespace' ],
+            'routeName': matchedRouteName,
+            'routeParameters': matchedRouteParameters,
+            'sharedLists': matchedSharedLists,
+            userParams
+        } )
+
+        if( paramIssues.length > 0 ) {
+            const result = CliOutput.error( {
+                'error': `CAL-002 callTool: Invalid parameter(s): ${paramIssues.join( '; ' )}`,
+                'fix': `Provide: ${appConfig[ 'cliCommand' ]} call ${toolName} '${JSON.stringify( expectedParameters, null, 0 )}'`
+            } )
+
+            return { result }
+        }
+
+        userParams = checkedParams
 
         const preload = matchedRouteConfig[ 'preload' ] || null
         const isCacheable = preload && preload[ 'enabled' ] === true && !noCache

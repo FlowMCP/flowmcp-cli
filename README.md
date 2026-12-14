@@ -241,6 +241,10 @@ flowmcp grading export providers/defillama
 | `flowmcp call <tool-name> [json] --no-cache` | Call a tool bypassing cache |
 | `flowmcp call <tool-name> [json] --refresh` | Call a tool and refresh cache |
 
+Before a call runs, the JSON input is checked against the tool's parameter definitions, exactly as on
+the MCP path: omitted parameters with a declared `default(...)` are filled, and values outside
+`min`/`max`/`length` or the enum stop the call with `CAL-002` (`PRV-011` for `private call`).
+
 ### Diagnostics
 
 | Command | Description |

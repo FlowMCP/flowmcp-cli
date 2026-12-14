@@ -10,6 +10,7 @@ import { EnvResolver } from '../lib/EnvResolver.mjs'
 import { CliBase } from '../lib/CliBase.mjs'
 import { AllowlistCommand } from './AllowlistCommand.mjs'
 import { HandlerResolver } from '../lib/HandlerResolver.mjs'
+import { ParamSchema } from '../lib/ParamSchema.mjs'
 
 
 // Memo 152 / PRD-021 (E-04, E-05) — the `flowmcp private call <schema-path> <tool> '{json}'`
@@ -162,10 +163,29 @@ class PrivateCommand {
             } )
         }
 
+        // --- same zod definitions as the MCP path: declared defaults filled, min/max/enum
+        //     checked, before the handlers see the parameters ---
+        const { userParams: checkedParams, issues: paramIssues } = ParamSchema.apply( {
+            'namespace': main[ 'namespace' ],
+            routeName,
+            'routeParameters': main[ 'tools' ][ routeName ][ 'parameters' ],
+            'sharedLists': loaded[ 'sharedLists' ],
+            userParams
+        } )
+
+        if( paramIssues.length > 0 ) {
+            const result = CliOutput.error( {
+                'error': `PRV-011 privateCall: Invalid parameter(s): ${paramIssues.join( '; ' )}`,
+                'fix': `Check the parameters of "${toolName}" (parameters[].z) in the schema file.`
+            } )
+
+            return { result }
+        }
+
         // --- execute a tool on the v4 surface ---
         let struct
         try {
-            struct = await FlowMCP.fetch( { main, handlerMap, userParams, serverParams, routeName } )
+            struct = await FlowMCP.fetch( { main, handlerMap, 'userParams': checkedParams, serverParams, routeName } )
         } catch( err ) {
             const result = CliOutput.error( {
                 'error': `PRV-009 privateCall: Tool execution failed: ${err.message}`,
