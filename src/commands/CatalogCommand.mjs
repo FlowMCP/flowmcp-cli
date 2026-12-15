@@ -1,7 +1,7 @@
 import { readFile, stat, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 
-import { appConfig, catalogCategories } from '../data/config.mjs'
+import { catalogCategories } from '../data/config.mjs'
 import { ConfigStore } from '../lib/ConfigStore.mjs'
 import { CliOutput } from '../lib/CliOutput.mjs'
 import { FsUtils } from '../lib/FsUtils.mjs'
@@ -11,9 +11,8 @@ import { SearchCommand } from './SearchCommand.mjs'
 
 // Memo 152 / PRD-019 (D-08 cluster "catalog-skill", partial) — the two self-contained catalog
 // read/validate commands extracted from FlowMcpCli: `catalog sources` (lists the linked local
-// sources) and `validate-catalog` (structural registry.json check, CAT001..CAT007). The larger
-// generateSkill / generateCatalog members of this cluster, plus catalog link/unlink, stay in
-// FlowMcpCli untouched (link/unlink deletion is PRD-020 G-12). FlowMcpCli.catalogSources /
+// sources) and `validate-catalog` (structural registry.json check, CAT001..CAT007), plus
+// generateCatalog. FlowMcpCli.catalogSources /
 // validateCatalog stay as public delegations (index.mjs + the catalog test call them). No
 // back-reference to FlowMcpCli — lib deps only.
 class CatalogCommand {
@@ -131,9 +130,9 @@ class CatalogCommand {
         return { result }
     }
 
-    // Memo 152 / PRD-019 (D-08 cluster "catalog-skill") — generateCatalog + generateSkill moved
-    // here from FlowMcpCli (they reuse the SearchCommand discovery helpers). catalog link/unlink
-    // stay in FlowMcpCli (deletion is PRD-020 G-12).
+    // Memo 152 / PRD-019 (D-08 cluster "catalog-skill") — generateCatalog moved here from
+    // FlowMcpCli (it reuses the SearchCommand discovery helpers). `skill generate` was removed:
+    // a skill is a file in <folder>/skills/, read with `skill show` (SkillCommand).
     static async generateCatalog( { cwd } ) {
         const { initialized, error: initError, fix: initFix } = await ConfigStore.requireInit()
         if( !initialized ) {
@@ -285,128 +284,6 @@ class CatalogCommand {
             totalTools,
             tokenEstimate,
             'content': markdown
-        }
-
-        return { result }
-    }
-
-
-    static async generateSkill( { toolId } ) {
-        const { initialized, error: initError, fix: initFix } = await ConfigStore.requireInit()
-        if( !initialized ) {
-            const result = CliOutput.error( { 'error': initError, 'fix': initFix } )
-
-            return { result }
-        }
-
-        if( !toolId || typeof toolId !== 'string' || toolId.trim().length === 0 ) {
-            const result = CliOutput.error( {
-                'error': 'Missing tool ID.',
-                'fix': `Provide: ${appConfig[ 'cliCommand' ]} skill generate <tool-name>`
-            } )
-
-            return { result }
-        }
-
-        const { tools: allTools } = await SearchCommand.listAvailableTools()
-        const matchedTool = allTools
-            .find( ( t ) => t[ 'toolName' ] === toolId )
-
-        if( !matchedTool ) {
-            const result = CliOutput.error( {
-                'error': `Tool "${toolId}" not found.`,
-                'fix': `Use: ${appConfig[ 'cliCommand' ]} search <keyword> to find tool names`
-            } )
-
-            return { result }
-        }
-
-        const schemasBaseDir = ConfigStore.schemasDir()
-        const filePath = join( schemasBaseDir, matchedTool[ 'schemaRef' ] )
-        const { main } = await SchemaLoaderBridge.loadSchema( { filePath } )
-
-        if( !main ) {
-            const result = CliOutput.error( {
-                'error': `Could not load schema for "${toolId}".`,
-                'fix': 'Schema file may be corrupted or missing.'
-            } )
-
-            return { result }
-        }
-
-        const { routeName } = matchedTool
-        const tools = main[ 'tools' ] || main[ 'routes' ] || {}
-        const route = tools[ routeName ] || {}
-
-        const { meta } = SearchCommand.extractMetaFlags( { main, routeName } )
-        const { requiredParams, optionalParams } = SearchCommand.extractParameterDetails( { main, routeName } )
-        const { example } = SearchCommand.generateCallExample( { 'toolName': toolId, requiredParams } )
-
-        const allParams = [ ...requiredParams, ...optionalParams ]
-        const paramRows = allParams
-            .map( ( param ) => {
-                const { key, type, isEnum, enumExamples, listRef } = param
-                const isRequired = requiredParams
-                    .some( ( rp ) => rp[ 'key' ] === key )
-                const required = isRequired ? 'Yes' : 'No'
-                const typeDisplay = isEnum && listRef
-                    ? `enum (${listRef})`
-                    : type
-
-                return `| ${key} | ${typeDisplay} | ${required} | — |`
-            } )
-            .join( '\n' )
-
-        const enumSections = allParams
-            .filter( ( p ) => p[ 'isEnum' ] && ( p[ 'listRef' ] || p[ 'enumExamples' ].length > 0 ) )
-            .map( ( p ) => {
-                if( p[ 'listRef' ] ) {
-                    return `### ${p[ 'key' ]} (${p[ 'listRef' ]})\nExamples: see \`flowmcp lists ${p[ 'listRef' ]}\``
-                }
-
-                return `### ${p[ 'key' ]}\nValues: ${p[ 'enumExamples' ].join( ', ' )}`
-            } )
-            .join( '\n\n' )
-
-        const description = route[ 'description' ] || main[ 'description' ] || ''
-
-        const sections = [
-            `# Skill: ${toolId}`,
-            '',
-            `> ${description}`,
-            '',
-            '## Meta',
-            `- ${meta}`,
-            '',
-            '## Parameters',
-            '',
-            '| Parameter | Type | Required | Default |',
-            '|-----------|------|----------|---------|',
-            paramRows,
-            ''
-        ]
-
-        if( enumSections.length > 0 ) {
-            sections.push( '## Enum Values', '', enumSections, '' )
-        }
-
-        sections.push(
-            '## Call',
-            '',
-            '```bash',
-            example,
-            '```',
-            ''
-        )
-
-        const content = sections
-            .flat()
-            .join( '\n' )
-
-        const result = {
-            'status': true,
-            toolId,
-            'content': content
         }
 
         return { result }

@@ -216,10 +216,18 @@ describe( 'index.mjs dispatch — catalog / skill / validate-catalog', () => {
         expect( parsed[ 'error' ] ).toBe( 'Unknown catalog command "unlink".' )
     } )
 
-    it( 'routes `skill generate <tool>` to generateSkill', async () => {
-        const { stdout } = await runCli( { 'args': [ 'skill', 'generate', 'demoTool' ] } )
+    it( 'routes `skill show <ref>` to skillShow', async () => {
+        const { stdout } = await runCli( { 'args': [ 'skill', 'show', 'demo/report' ] } )
+        const parsed = expectRouted( { stdout } )
 
-        expectRouted( { stdout } )
+        expect( parsed[ 'status' ] ).toBe( false )
+    } )
+
+    it( 'the removed `skill generate` hits the skill-branch fallback', async () => {
+        const { stdout } = await runCli( { 'args': [ 'skill', 'generate', 'demoTool' ] } )
+        const parsed = JSON.parse( stdout )
+
+        expect( parsed[ 'error' ] ).toBe( 'Unknown skill command "generate".' )
     } )
 
     it( 'routes `validate-catalog <dir>` to validateCatalog', async () => {

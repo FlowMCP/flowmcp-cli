@@ -39,6 +39,7 @@ import { ListsCommand } from '../commands/ListsCommand.mjs'
 import { HelpCommand } from '../commands/HelpCommand.mjs'
 import { ResourceCommand } from '../commands/ResourceCommand.mjs'
 import { SearchCommand } from '../commands/SearchCommand.mjs'
+import { SkillCommand } from '../commands/SkillCommand.mjs'
 import { ListCommand } from '../commands/ListCommand.mjs'
 import { CallCommand } from '../commands/CallCommand.mjs'
 import { PrivateCommand } from '../commands/PrivateCommand.mjs'
@@ -280,9 +281,14 @@ class FlowMcpCli {
     }
 
 
-    // Memo 152 / PRD-019 (D-08) — generateSkill moved to CatalogCommand.mjs.
-    static async generateSkill( { toolId } ) {
-        return CatalogCommand.generateSkill( { toolId } )
+    // `skill show` — namespace skills from <folder>/skills/*.mjs (SkillCommand.mjs).
+    static async skillShow( { ref } ) {
+        return SkillCommand.skillShow( { ref } )
+    }
+
+
+    static skillText( { result } ) {
+        return SkillCommand.renderText( { result } )
     }
 
 
@@ -400,7 +406,7 @@ class FlowMcpCli {
 
     // Memo 152 / PRD-019 (D-08 cluster "catalog-skill") — catalogSources + validateCatalog
     // moved to src/commands/CatalogCommand.mjs. These stay as public delegations (index.mjs +
-    // the catalog test call them). generateSkill/generateCatalog stay here.
+    // the catalog test call them). generateCatalog is delegated above; `skill generate` is gone.
     static async catalogSources() {
         return CatalogCommand.catalogSources()
     }
@@ -478,11 +484,12 @@ Setup:
   how-to                              Embedded usage prompt for CLAUDE.md
 
 Tool Discovery:
-  search <query>                      Find available tools
+  search <query>                      Find available tools and skills
   list                                Show all tools from the configured schemaFolders
+  skill show <ns>/<skill>             Show a skill text as written (runs nothing);
+                                      <ns> alone lists its skills, --json for data
 
 Execution:
-  run                                 Start MCP server (stdio)
   call list-tools                     List all available tools
   call <tool-name> [json]             Execute a tool call (no activation needed)
 

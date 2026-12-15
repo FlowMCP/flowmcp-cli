@@ -68,10 +68,14 @@ Every tool in every folder is now callable — no `add`. `path` may be `~`- or a
 
 | Command | Description |
 |---------|-------------|
-| `flowmcp search <query>` | Find tools by keyword (key-gated tools flagged `disabled`) |
+| `flowmcp search <query>` | Find tools and skills by keyword (key-gated tools flagged `disabled`; a skill hit has `type: skill` and a `show` command instead of `call`) |
 | `flowmcp list` | Show all tools from the configured schemaFolders (with `disabledCount`) |
+| `flowmcp skill show <namespace>/<skill>` | Show a skill — the step-by-step text in `<namespace>/skills/<skill>.mjs` — exactly as written. A short header lists its inputs, the tools it names with their CLI names, its prefill calls and external needs. Also accepts `<namespace>/skill/<skill>` and a `<source>:` prefix. `--json` returns the same as structured data |
+| `flowmcp skill show <namespace>` | List the skills of a namespace |
 
 > No `add`/`remove`/`reload`/`group`: every tool in every configured folder is immediately available to `search`/`list`/`call`. To add or remove a folder, edit `schemaFolders[]` in `~/.flowmcp/config.json`.
+
+> `skill show` runs nothing. Placeholders such as `{{tool:…}}` and `{{input:…}}` stay as written. Prefill calls, which a skill wants run before it is read, are listed with their `flowmcp call` command but not executed. A skill file that does not load, or a tool reference that cannot be mapped, is reported with an `SKL-` code (`SKL-004`…`SKL-013`), never skipped.
 
 ### Schema Management
 

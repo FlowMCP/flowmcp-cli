@@ -226,23 +226,37 @@ const listsBranch = {
 
 
 const skillBranch = {
-    'description': 'Generate an agent skill from a tool definition.',
+    'description': 'Read the skills that ship in the schema folders (<folder>/skills/*.mjs).',
     'children': {
-        'generate': {
-            'description': 'Generate a skill for a tool id.',
+        'show': {
+            'description': 'Show a skill text exactly as written, or list the skills of a namespace.',
             'execute': async () => {
-                const toolId = positionals[ 2 ]
-                const { result } = await FlowMcpCli.generateSkill( { toolId } )
-                output( { result } )
+                const ref = positionals[ 2 ]
+                const json = values[ 'json' ] === true
+                const { result } = await FlowMcpCli.skillShow( { ref } )
+                // Default: the skill as Markdown on stdout, coded messages on stderr. --json, a
+                // namespace listing and every error print the JSON envelope.
+                const isSkill = result[ 'status' ] === true && typeof result[ 'content' ] === 'string'
+                if( isSkill && json === false ) {
+                    const { text } = FlowMcpCli.skillText( { result } )
+                    process.stdout.write( text + '\n' )
+                    result[ 'messages' ]
+                        .forEach( ( message ) => { process.stderr.write( `${message}\n` ) } )
+                } else {
+                    output( { result } )
+                }
             }
         }
     },
     'fallback': async () => {
         const subCommand = positionals[ 1 ]
+        const error = subCommand === undefined
+            ? 'Missing skill command.'
+            : `Unknown skill command "${subCommand}".`
         const result = {
             'status': false,
-            'error': `Unknown skill command "${subCommand}".`,
-            'fix': `Available: ${appConfig[ 'cliCommand' ]} skill generate <tool-name>`
+            error,
+            'fix': `Available: ${appConfig[ 'cliCommand' ]} skill show <namespace>/<skill>`
         }
         output( { result } )
     }

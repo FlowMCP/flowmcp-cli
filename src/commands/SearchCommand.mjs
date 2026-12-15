@@ -9,13 +9,14 @@ import { FsUtils } from '../lib/FsUtils.mjs'
 import { SchemaSource } from '../lib/SchemaSource.mjs'
 import { SchemaLoaderBridge } from '../lib/SchemaLoaderBridge.mjs'
 import { EnvResolver } from '../lib/EnvResolver.mjs'
+import { SkillCommand } from './SkillCommand.mjs'
 
 
 // Memo 152 / PRD-019 (D-09 cluster "search-list") — `flowmcp search`, extracted from FlowMcpCli
 // together with the schema-discovery/enrichment helpers it shares with call + list + catalog.
 // listAvailableTools / extractMetaFlags / extractParameterDetails / generateCallExample /
-// extractParameters are PUBLIC static because CallCommand, ListCommand and the catalog-skill
-// generators all consume them (none may import the FlowMcpCli facade). loadSharedAliases /
+// extractParameters are PUBLIC static because CallCommand, ListCommand and the catalog
+// generator all consume them (none may import the FlowMcpCli facade). loadSharedAliases /
 // scoreToolMatch are private (search-only). FlowMcpCli.search stays a public delegation
 // (index.mjs + tests call it). No back-reference to FlowMcpCli — lib/core deps only.
 class SearchCommand {
@@ -36,8 +37,33 @@ class SearchCommand {
             return { result }
         }
 
-        const { tools: allTools } = await SearchCommand.listAvailableTools()
+        const { tools: availableTools } = await SearchCommand.listAvailableTools()
         const queryTokens = query.toLowerCase().trim().split( /\s+/ )
+
+        // Namespace skills (<folder>/skills/*.mjs) are searchable next to the tools. A skill
+        // file that does not load is reported with its code on stderr, never dropped silently.
+        const { sources: skillSources } = await SchemaSource.listSources()
+        const { skills: allSkills, messages: skillMessages } = await SkillCommand.collectSkills( { 'sources': skillSources } )
+        skillMessages
+            .forEach( ( { message } ) => { process.stderr.write( `${message}\n` ) } )
+        const textOf = ( value ) => typeof value === 'string' ? value : ''
+        const skillEntries = allSkills
+            .map( ( { namespace, name, skill } ) => {
+                const entry = {
+                    'toolName': name,
+                    namespace,
+                    'description': textOf( skill[ 'description' ] ),
+                    'whenToUse': textOf( skill[ 'whenToUse' ] ),
+                    'tags': [],
+                    'schemaName': '',
+                    'schemaRef': null,
+                    'routeName': name,
+                    'type': 'skill'
+                }
+
+                return entry
+            } )
+        const allTools = availableTools.concat( skillEntries )
 
         // Memo 099 Kap 6 — read env so search can flag key-gated (disabled) tools
         const { config: searchConfig } = await ConfigStore.readConfig( { cwd: process.cwd() } )
@@ -71,6 +97,24 @@ class SearchCommand {
             .map( ( tool ) => {
                 const { score } = SearchCommand.#scoreToolMatch( { tool, queryTokens, sharedMatchRefs } )
                 const { toolName, description, namespace, tags, schemaRef, routeName } = tool
+
+                if( tool[ 'type' ] === 'skill' ) {
+                    const skillEntry = {
+                        'name': toolName,
+                        description,
+                        'whenToUse': tool[ 'whenToUse' ],
+                        namespace,
+                        tags,
+                        score,
+                        'type': 'skill',
+                        'show': `${appConfig[ 'cliCommand' ]} skill show ${namespace}/${toolName}`,
+                        schemaRef,
+                        routeName
+                    }
+
+                    return skillEntry
+                }
+
                 const entry = {
                     'name': toolName,
                     description,
@@ -105,6 +149,17 @@ class SearchCommand {
         const enrichedTools = await limitedTools
             .reduce( ( promise, tool ) => promise.then( async ( acc ) => {
                 const { schemaRef, routeName, name: toolName } = tool
+
+                // A skill is read with `skill show`, not called — no schema to enrich it from.
+                if( tool[ 'type' ] === 'skill' ) {
+                    tool[ 'specId' ] = `${tool[ 'namespace' ]}/skill/${routeName}`
+                    delete tool[ 'schemaRef' ]
+                    delete tool[ 'routeName' ]
+                    acc.push( tool )
+
+                    return acc
+                }
+
                 const { filePath } = await SchemaSource.resolveSchemaPath( { schemaRef } )
 
                 try {
@@ -267,28 +322,6 @@ class SearchCommand {
                                         } )
                                 } )
                         }
-
-                        if( main && main[ 'skills' ] ) {
-                            main[ 'skills' ]
-                                .forEach( ( skillDef ) => {
-                                    const skillName = skillDef[ 'name' ] || 'unknown'
-                                    const skillDescription = skillDef[ 'description' ] || ''
-                                    const toolRef = `${schemaRef}::skill::${skillName}`
-                                    const toolName = `${skillName}_${effectiveNamespace}`
-
-                                    tools.push( {
-                                        toolRef,
-                                        toolName,
-                                        schemaRef,
-                                        'routeName': skillName,
-                                        'namespace': effectiveNamespace,
-                                        'description': skillDescription,
-                                        'tags': main[ 'tags' ] || [],
-                                        'schemaName': main[ 'name' ] || '',
-                                        'type': 'skill'
-                                    } )
-                                } )
-                        }
                     } ), Promise.resolve() )
             } ), Promise.resolve() )
 
@@ -371,7 +404,9 @@ class SearchCommand {
         const { toolName, namespace, description, tags, schemaName } = tool
         const lowerName = toolName.toLowerCase()
         const lowerNamespace = namespace.toLowerCase()
-        const lowerDesc = description.toLowerCase()
+        // A skill also matches on its whenToUse sentence.
+        const searchText = tool[ 'type' ] === 'skill' ? `${description} ${tool[ 'whenToUse' ]}` : description
+        const lowerDesc = searchText.toLowerCase()
         const lowerSchemaName = schemaName.toLowerCase()
         const lowerTags = tags
             .map( ( tag ) => {

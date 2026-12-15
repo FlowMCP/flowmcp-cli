@@ -15,8 +15,9 @@ class HelpCommand {
 
 ## Workflow
 
-1. \`${cmd} search <topic>\`                Find tools
+1. \`${cmd} search <topic>\`                Find tools and skills
 2. \`${cmd} call <id> [args]\`              Get data
+3. \`${cmd} skill show <ns>/<skill>\`       Read a skill (step-by-step text; runs nothing)
 
 Tools come straight from the folders listed in \`schemaFolders[]\` — there
 is no add/activate step. Missing a key? The tool shows \`[disabled: missing KEY]\`.
@@ -157,7 +158,7 @@ Environment (.env):
 Other:
   dev cache <subcommand>                     Manage tool cache
   dev validate-catalog                       Validate a catalog file
-  dev skill <subcommand>                     Skill management
+  dev skill show <ns>/<skill>                Show a skill text as written (--json: structured); <ns> alone lists its skills
   dev catalog <subcommand>                   Catalog management
 
 Run "${cmd} --help" for Tier 1 commands (agent-facing).
