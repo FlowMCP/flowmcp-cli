@@ -1,0 +1,1 @@
+{ "emitSkill": "Grade the provider demo.", "pretests": [ { "schemaName": "demo", "ok": true, "errors": [ "DPT-003: Tool echo below 2 working downloadable tests (1/2).", "", "sample message without code" ] }, { "ok": false } ] }

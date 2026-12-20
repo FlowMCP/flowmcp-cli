@@ -1,0 +1,8 @@
+{
+    "initialized": "2026-12-20T00:00:00.000Z",
+    "envPath": ".env",
+    "schemaFolders": [
+        { "name": "fixtures", "path": "../fixtures/v4.0.0" },
+        { "name": "second", "path": "../work/second" }
+    ]
+}

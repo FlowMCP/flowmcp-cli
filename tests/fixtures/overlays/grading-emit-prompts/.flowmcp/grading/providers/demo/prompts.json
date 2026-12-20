@@ -1,0 +1,1 @@
+{ "emitSkill": "Grade the provider demo.", "taskId": "task-demo", "pretests": [ { "schemaName": "demo", "ok": false, "errors": [ "DPT-003: Tool echo below 2 working downloadable tests (1/2)." ] } ] }

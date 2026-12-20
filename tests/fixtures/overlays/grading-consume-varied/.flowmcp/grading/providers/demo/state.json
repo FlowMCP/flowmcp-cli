@@ -1,0 +1,1 @@
+{ "status": "prompts-emitted", "target": "demo", "taskId": "task-sample", "emittedAreaSet": [ "namespace-description", "about-namespace" ], "askedByArea": { "namespace-description": 1 }, "consumedAreas": [ "about-namespace" ], "createdAt": "2026-12-20T00:00:00.000Z", "phases": { "promptsEmitted": "2026-12-20T00:00:00.000Z" } }

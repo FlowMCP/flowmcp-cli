@@ -1,0 +1,54 @@
+{
+    "indexVersion": 2,
+    "namespace": "demo",
+    "updatedAt": "2026-12-20T04-12-12.012Z",
+    "status": "partial",
+    "grade": "B",
+    "summary": {
+        "schemas": 1,
+        "tools": 1,
+        "toolsStable": 0,
+        "about": "pending",
+        "description": "pending",
+        "skills": 0
+    },
+    "about": {
+        "status": "pending",
+        "reason": "no about graded"
+    },
+    "description": {
+        "status": "pending",
+        "reason": "no description graded"
+    },
+    "skills": {},
+    "namespaceAggregate": {
+        "status": "pending",
+        "reason": "no grading yet"
+    },
+    "schemas": {
+        "demo": {
+            "status": "graded",
+            "tools": {
+                "echo": {
+                    "status": "graded",
+                    "grade": "B",
+                    "ref": "demo/tools/echo/_gradings/single-test--2026-12-20T04-12-11Z.json",
+                    "normalizedScore": 5,
+                    "testDepth": "schema-validatable"
+                }
+            },
+            "toolsAggregate": {
+                "status": "graded",
+                "grade": "B",
+                "ref": "demo/_gradings/tools-aggregate-schema--2026-12-20T04-12-11Z.json",
+                "normalizedScore": 5
+            },
+            "grade": "B"
+        }
+    },
+    "blockers": [
+        { "node": "demo", "reason": "IMP-001: sample blocker with a code" },
+        { "reason": "sample blocker without a code" },
+        { "node": "demo" }
+    ]
+}

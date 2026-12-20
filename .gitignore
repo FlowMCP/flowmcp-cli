@@ -1,5 +1,5 @@
-# Dependencies
-node_modules/
+# Dependencies (root only; test fixtures carry their own node_modules)
+/node_modules/
 
 # Test Coverage
 coverage/
@@ -26,7 +26,7 @@ temp/
 .tmp/
 
 # Local FlowMCP config
-.flowmcp/
+/.flowmcp/
 
 # Grading island (Memo 097 PA-6 in-tree default <root>/_grading) + exports.
 # Holds schema duplicates / proofs — never version.

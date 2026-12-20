@@ -1,0 +1,24 @@
+{
+    "groups": {
+        "objects": {
+            "tools": [
+                { "toolRef": "fixtures/demo/demo.mjs::echo" },
+                { "ref": "fixtures/demo/demo.mjs" },
+                { "other": "sample" },
+                7,
+                "fixtures/nope/nope.mjs",
+                "demo/demo.mjs",
+                "res/res.mjs",
+                "v3/v3.mjs",
+                "nope/nope.mjs",
+                "fixtures:demo/demo.mjs"
+            ]
+        },
+        "legacy": {
+            "schemas": [ "fixtures/demo/demo.mjs::echo" ]
+        },
+        "nolist": {
+            "description": "sample group without a list"
+        }
+    }
+}
