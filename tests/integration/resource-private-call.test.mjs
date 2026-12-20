@@ -5,6 +5,7 @@ import { writeFile, mkdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 
 import Database from 'better-sqlite3'
+import { ResourceDatabaseManager } from 'flowmcp'
 
 import { PrivateCommand } from '../../src/commands/PrivateCommand.mjs'
 import { SearchCommand } from '../../src/commands/SearchCommand.mjs'
@@ -29,6 +30,10 @@ const cwd = process.cwd()
 
 
 beforeAll( async () => {
+    // The commands run here without src/index.mjs, so the test names the resource places
+    // the way the CLI does at start.
+    ResourceDatabaseManager.setPlaces( { 'home': homedir(), cwd } )
+
     // Real DB under the mocked home — the fixture's `database: '~/.flowmcp/data/priv157.db'`
     // resolves here via os.homedir() (mocked into <repo>/.test-home).
     const dbPath = join( homedir(), '.flowmcp', 'data', 'priv157.db' )

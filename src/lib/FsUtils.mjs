@@ -8,9 +8,10 @@
  * call-site; __testWriteGuarded remains a facade hook (removed in PRD-020/D-11).
  */
 
-import { readFile, writeFile, mkdir, rename, readdir } from 'node:fs/promises'
-import { resolve, dirname, join, extname } from 'node:path'
+import { readFile, writeFile, mkdir, rename, readdir, link, lstat } from 'node:fs/promises'
+import { resolve, dirname, join, extname, basename } from 'node:path'
 import { existsSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
 
 import { CliOutput } from './CliOutput.mjs'
 
@@ -67,10 +68,54 @@ class FsUtils {
                 return { 'skipped': true, absolutePath }
             }
         }
-        const tmp = `${absolutePath}.tmp`
-        await writeFile( tmp, content, 'utf-8' )
+        const { backup } = await FsUtils.#replace( { absolutePath, content } )
+        return { 'skipped': false, absolutePath, backup }
+    }
+
+
+    // The only way a file is replaced. An existing file must be a regular file; it is kept
+    // under a free name <file>.backup-<NNN>-<UTC> (hard link, exclusive, never overwritten).
+    // The new content goes to a fresh temporary name written exclusively ('wx'), then takes
+    // the target name. Old data stays reachable through the backup; nothing is lost.
+    static async #replace( { absolutePath, content } ) {
+        const { backup } = await FsUtils.#keepBackup( { absolutePath } )
+        const tmp = `${absolutePath}.tmp-${process.pid}-${randomBytes( 6 ).toString( 'hex' )}`
+        await writeFile( tmp, content, { 'encoding': 'utf-8', 'flag': 'wx' } )
         await rename( tmp, absolutePath )
-        return { 'skipped': false, absolutePath }
+
+        return { backup }
+    }
+
+
+    static async #keepBackup( { absolutePath } ) {
+        if( existsSync( absolutePath ) === false ) {
+            return { 'backup': null }
+        }
+
+        const stats = await lstat( absolutePath )
+
+        if( stats.isFile() === false ) {
+            throw new Error( `CLI-030 NO-OVERWRITE: ${absolutePath} is not a regular file and is never replaced` )
+        }
+
+        const prefix = `${basename( absolutePath )}.backup-`
+        const names = await readdir( dirname( absolutePath ) )
+        const highest = names
+            .filter( ( name ) => name.startsWith( prefix ) )
+            .map( ( name ) => name.slice( prefix.length ).match( /^(\d+)-/ ) )
+            .filter( ( match ) => match !== null )
+            .map( ( match ) => Number( match[ 1 ] ) )
+            .reduce( ( max, number ) => Math.max( max, number ), 0 )
+        const stamp = new Date().toISOString().replace( /\.\d{3}Z$/, 'Z' ).replaceAll( ':', '-' )
+        const backup = `${absolutePath}.backup-${String( highest + 1 ).padStart( 3, '0' )}-${stamp}`
+
+        try {
+            await link( absolutePath, backup )
+        } catch( err ) {
+            throw new Error( `CLI-031 NO-OVERWRITE: backup ${basename( backup )} could not be created (${err.code}); ${basename( absolutePath )} was not replaced` )
+        }
+
+        return { backup }
     }
 
 
@@ -96,11 +141,9 @@ class FsUtils {
         }
 
         await mkdir( dirname( absolutePath ), { recursive: true } )
-        const tmp = `${absolutePath}.tmp`
-        await writeFile( tmp, content, 'utf-8' )
-        await rename( tmp, absolutePath )
+        const { backup } = await FsUtils.#replace( { absolutePath, content } )
 
-        return { 'written': true, 'skipped': false, 'error': null }
+        return { 'written': true, 'skipped': false, 'error': null, backup }
     }
 
 

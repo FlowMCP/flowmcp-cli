@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from '@jest/globals'
-import { readFile } from 'node:fs/promises'
+import { readFile, readdir, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { FsUtils } from '../../src/lib/FsUtils.mjs'
@@ -64,6 +64,32 @@ describe( 'PRD-002 — #writeGuarded', () => {
         expect( result[ 'written' ] ).toBe( true )
         expect( result[ 'error' ] ).toBe( null )
         expect( await readFile( target, 'utf-8' ) ).toBe( 'updated' )
+        expect( result[ 'backup' ] ).toMatch( /existing-overwrite\.json\.backup-001-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}Z$/ )
+        expect( await readFile( result[ 'backup' ], 'utf-8' ) ).toBe( 'original' )
+    } )
+
+    it( 'keeps every replaced version under a numbered, stamped backup', async () => {
+        const target = join( testHome.root, 'existing-twice.json' )
+        await FsUtils.writeGuarded( { 'path': target, 'content': 'one' } )
+        const first = await FsUtils.writeGuarded( { 'path': target, 'content': 'two', 'onExists': 'overwrite' } )
+        const second = await FsUtils.writeAtomic( { 'path': target, 'content': 'three', 'onConflict': 'overwrite' } )
+
+        expect( first[ 'backup' ] ).toContain( '.backup-001-' )
+        expect( second[ 'backup' ] ).toContain( '.backup-002-' )
+        expect( await readFile( first[ 'backup' ], 'utf-8' ) ).toBe( 'one' )
+        expect( await readFile( second[ 'backup' ], 'utf-8' ) ).toBe( 'two' )
+        expect( await readFile( target, 'utf-8' ) ).toBe( 'three' )
+        const leftovers = ( await readdir( testHome.root ) )
+            .filter( ( name ) => name.startsWith( 'existing-twice.json.tmp' ) )
+        expect( leftovers ).toEqual( [] )
+    } )
+
+    it( 'never replaces something that is not a regular file (CLI-030)', async () => {
+        const target = join( testHome.root, 'a-folder' )
+        await mkdir( target )
+
+        await expect( FsUtils.writeAtomic( { 'path': target, 'content': 'x', 'onConflict': 'overwrite' } ) )
+            .rejects.toThrow( /CLI-030/ )
     } )
 
     it( 'skips silently with explicit onExists:skip (no error, no change)', async () => {

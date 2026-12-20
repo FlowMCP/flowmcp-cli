@@ -160,6 +160,7 @@ function buildGuarded( { actual } ) {
         rmdir: guardWriteAsync( { 'fn': actual.rmdir, 'op': 'rmdir' } ),
         unlink: guardWriteAsync( { 'fn': actual.unlink, 'op': 'unlink' } ),
         rename: guardMoveAsync( { 'fn': actual.rename, 'op': 'rename' } ),
+        link: guardMoveAsync( { 'fn': actual.link, 'op': 'link' } ),
         copyFile: guardCopyAsync( { 'fn': actual.copyFile, 'op': 'copyFile' } ),
         readFile: guardReadAsync( { 'fn': actual.readFile, 'op': 'readFile' } ),
         readdir: guardReadAsync( { 'fn': actual.readdir, 'op': 'readdir' } )
@@ -177,6 +178,7 @@ function buildGuardedSync( { actual } ) {
         rmdirSync: guardWriteSync( { 'fn': actual.rmdirSync, 'op': 'rmdirSync' } ),
         unlinkSync: guardWriteSync( { 'fn': actual.unlinkSync, 'op': 'unlinkSync' } ),
         renameSync: guardMoveSync( { 'fn': actual.renameSync, 'op': 'renameSync' } ),
+        linkSync: guardMoveSync( { 'fn': actual.linkSync, 'op': 'linkSync' } ),
         copyFileSync: guardCopySync( { 'fn': actual.copyFileSync, 'op': 'copyFileSync' } ),
         readFileSync: guardReadSync( { 'fn': actual.readFileSync, 'op': 'readFileSync' } ),
         readdirSync: guardReadSync( { 'fn': actual.readdirSync, 'op': 'readdirSync' } )

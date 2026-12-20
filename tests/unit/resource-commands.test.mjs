@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { existsSync } from 'node:fs'
 
 import { FlowMcpCli } from '../../src/task/FlowMcpCli.mjs'
+import { ResourceCommand } from '../../src/commands/ResourceCommand.mjs'
 import { seedInitializedGlobalConfig } from '../helpers/seed-home.mjs'
 
 
@@ -226,6 +227,9 @@ describe( 'FlowMcpCli.resourceCreate', () => {
 
         const dbPath = join( projectDir, '.flowmcp', 'resources', 'test-resource.db' )
         expect( existsSync( dbPath ) ).toBe( true )
+        expect( ( await readFile( dbPath ) ).subarray( 0, 15 ).toString() ).toBe( 'SQLite format 3' )
+        expect( existsSync( `${dbPath}-wal` ) ).toBe( false )
+        expect( existsSync( `${dbPath}-shm` ) ).toBe( false )
 
         await rm( projectDir, { recursive: true, force: true } )
     } )
@@ -368,5 +372,43 @@ describe( 'FlowMcpCli.resourceMigrate', () => {
         } )
 
         expect( result[ 'status' ] ).toBe( true )
+    } )
+} )
+
+
+describe( 'ResourceCommand.moveExclusive — never replaces a file', () => {
+    it( 'moves a file to a free name', async () => {
+        const dir = join( TEST_DIR, 'move-free' )
+        await mkdir( dir, { recursive: true } )
+        await writeFile( join( dir, 'old.db' ), 'data', 'utf-8' )
+
+        await ResourceCommand.moveExclusive( { 'from': join( dir, 'old.db' ), 'to': join( dir, 'sub', 'new.db' ) } )
+
+        expect( await readFile( join( dir, 'sub', 'new.db' ), 'utf-8' ) ).toBe( 'data' )
+        expect( existsSync( join( dir, 'old.db' ) ) ).toBe( false )
+    } )
+
+    it( 'keeps an existing target and the source (SQL-022)', async () => {
+        const dir = join( TEST_DIR, 'move-taken' )
+        await mkdir( dir, { recursive: true } )
+        await writeFile( join( dir, 'old.db' ), 'source', 'utf-8' )
+        await writeFile( join( dir, 'new.db' ), 'kept', 'utf-8' )
+
+        await expect( ResourceCommand.moveExclusive( { 'from': join( dir, 'old.db' ), 'to': join( dir, 'new.db' ) } ) )
+            .rejects.toThrow( /SQL-022/ )
+        expect( await readFile( join( dir, 'new.db' ), 'utf-8' ) ).toBe( 'kept' )
+        expect( await readFile( join( dir, 'old.db' ), 'utf-8' ) ).toBe( 'source' )
+    } )
+
+    it( 'refuses while a journal lies next to the source (SQL-021)', async () => {
+        const dir = join( TEST_DIR, 'move-wal' )
+        await mkdir( dir, { recursive: true } )
+        await writeFile( join( dir, 'old.db' ), 'source', 'utf-8' )
+        await writeFile( join( dir, 'old.db-wal' ), 'pending', 'utf-8' )
+
+        await expect( ResourceCommand.moveExclusive( { 'from': join( dir, 'old.db' ), 'to': join( dir, 'new.db' ) } ) )
+            .rejects.toThrow( /SQL-021/ )
+        expect( existsSync( join( dir, 'new.db' ) ) ).toBe( false )
+        expect( existsSync( join( dir, 'old.db' ) ) ).toBe( true )
     } )
 } )

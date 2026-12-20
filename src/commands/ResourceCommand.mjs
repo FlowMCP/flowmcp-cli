@@ -1,5 +1,5 @@
-import { mkdir, rename } from 'node:fs/promises'
-import { resolve, dirname, join } from 'node:path'
+import { mkdir, link, unlink, writeFile } from 'node:fs/promises'
+import { resolve, dirname, join, basename } from 'node:path'
 import { homedir } from 'node:os'
 import { existsSync } from 'node:fs'
 
@@ -116,15 +116,17 @@ class ResourceCommand {
 
                     const { tableStatements } = ResourceCommand.#deriveCreateStatements( { resourceDef } )
 
-                    const db = new Database( dbPath )
-                    db.pragma( 'journal_mode = WAL' )
+                    // Built in memory, written once with 'wx': an existing file is never opened or replaced.
+                    const db = new Database( ':memory:' )
 
                     tableStatements
                         .forEach( ( sql ) => {
                             db.exec( sql )
                         } )
 
+                    const bytes = db.serialize()
                     db.close()
+                    await writeFile( dbPath, bytes, { 'flag': 'wx' } )
 
                     created += 1
                     results.push( {
@@ -336,9 +338,7 @@ class ResourceCommand {
                 }
 
                 try {
-                    const newDir = dirname( newPath )
-                    await mkdir( newDir, { recursive: true } )
-                    await rename( oldPath, newPath )
+                    await ResourceCommand.moveExclusive( { 'from': oldPath, 'to': newPath } )
 
                     migrated += 1
                     results.push( {
@@ -350,7 +350,7 @@ class ResourceCommand {
                         'action': 'migrated'
                     } )
                 } catch( err ) {
-                    CliOutput.emitCoded( { 'code': 'SQL-019', 'location': 'resourceMigrate: rename failed', err } )
+                    CliOutput.emitCoded( { 'code': 'SQL-019', 'location': 'resourceMigrate: move failed', err } )
                     migrateFailed += 1
                     results.push( {
                         schemaFile,
@@ -374,6 +374,32 @@ class ResourceCommand {
         }
 
         return { result }
+    }
+
+
+    // Moves a database file without ever replacing one: the hard link fails when `to` exists,
+    // and the old name is dropped only after the data is reachable under the new one.
+    // An open journal next to the source stops the move, so no pending write is split off.
+    static async moveExclusive( { from, to } ) {
+        const sidecars = [ `${from}-wal`, `${from}-shm`, `${from}-journal` ]
+            .filter( ( path ) => existsSync( path ) )
+
+        if( sidecars.length > 0 ) {
+            throw new Error( `SQL-021 moveExclusive: open journal next to the source, nothing was moved: ${sidecars.map( ( path ) => basename( path ) ).join( ', ' )}` )
+        }
+
+        await mkdir( dirname( to ), { recursive: true } )
+
+        try {
+            await link( from, to )
+        } catch( err ) {
+            const reason = err.code === 'EEXIST' ? `${basename( to )} exists and is kept` : err.code
+            throw new Error( `SQL-022 moveExclusive: ${reason}; ${basename( from )} stays where it is` )
+        }
+
+        await unlink( from )
+
+        return { to }
     }
 
 

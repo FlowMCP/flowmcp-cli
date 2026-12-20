@@ -11,6 +11,9 @@
  */
 
 import { parseArgs } from 'node:util'
+import { homedir } from 'node:os'
+
+import { ResourceDatabaseManager } from 'flowmcp'
 
 import { FlowMcpCli } from './task/FlowMcpCli.mjs'
 import { appConfig } from './data/config.mjs'
@@ -78,6 +81,9 @@ const positionals = isDevPrefix ? rawPositionals.slice( 1 ) : rawPositionals
 const command = positionals[ 0 ]
 const schemaPath = positionals[ 1 ]
 const cwd = process.cwd()
+
+// Core resolves '~/', 'project' and 'global' resources only against places the host names.
+ResourceDatabaseManager.setPlaces( { 'home': homedir(), cwd } )
 
 const output = ( { result } ) => {
     process.stdout.write( JSON.stringify( result, null, 4 ) + '\n' )

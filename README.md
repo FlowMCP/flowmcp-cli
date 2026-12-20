@@ -226,8 +226,8 @@ flowmcp grading export providers/defillama
 
 | Command | Description |
 |---------|-------------|
-| `flowmcp resource create <schema-path> [--basis name] [-y]` | Create SQLite databases for file-based resources in a schema |
-| `flowmcp resource migrate [--basis name] [--dry-run] [-y]` | Migrate old-format database paths to new convention |
+| `flowmcp resource create <schema-path> [--basis name] [-y]` | Create SQLite databases for file-based resources in a schema; only where no file exists yet |
+| `flowmcp resource migrate [--basis name] [--dry-run] [-y]` | Move old-format database files to the new convention; an existing target is never replaced |
 
 ### Cache Management
 

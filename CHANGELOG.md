@@ -19,6 +19,16 @@ for removal with the next major release. They are intentional, not oversights:
 ## Unreleased
 
 ### Changed
+- Core is pinned to b0a6ae0. The CLI names the resource places once at start
+  (`ResourceDatabaseManager.setPlaces( { home, cwd } )`); core no longer reads them itself and
+  never creates a missing resource database.
+- No file is replaced without a copy. An overwrite through `FsUtils.writeAtomic` /
+  `writeGuarded` keeps the old file as `<file>.backup-<NNN>-<UTC>` (hard link, exclusive) and
+  writes the new content under a fresh temporary name with `wx`. Something that is not a regular
+  file is never replaced (`CLI-030`); a failed backup stops the write (`CLI-031`).
+- `resource migrate` moves exclusively: an existing target is kept (`SQL-022`), and an open
+  `-wal`/`-shm`/`-journal` next to the source stops the move (`SQL-021`).
+- `resource create` builds the database in memory and writes it once with `wx`; no WAL files.
 - Handlers are built with the schema `main` and a resources folder. Core passes both to the
   environment manager that schema handler factories receive. The folder is
   `${FLOWMCP_RESOURCES}` when set, otherwise `~/.flowmcp/resources`.
