@@ -32,7 +32,7 @@ export const workflow = {
         {
             id: 'judge', kind: 'evaluate', progress: 'lines', resumable: true, verification: { checks: [ 'custom' ] },
             reads: [ 'session:main', 'session:subagents' ],
-            handler: async ( { session } ) => ( { passed: session.subagents.length === 2 } ),
+            handler: async ( { session, runId } ) => ( { passed: session.subagents.filter( ( { firstUserMessage } ) => firstUserMessage.includes( `sample-bench-${ runId }-` ) ).length === 2 } ),
             output: { type: 'object', properties: { passed: { type: 'boolean' } }, required: [ 'passed' ] }
         },
         {

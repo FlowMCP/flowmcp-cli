@@ -147,7 +147,7 @@ class Kinds {
         if( status === false ) { return Kinds.#fail( { 'code': 'WFL-028', 'values': { 'step': step[ 'id' ], 'problems': reason } } ) }
         const pairs = step[ 'reads' ]
             .map( ( read ) => read === 'session:main' ? [ 'main', session[ 'main' ] ] : [ 'subagents', session[ 'subagents' ] ] )
-        const output = await step[ 'handler' ]( { 'session': Object.fromEntries( pairs ), 'input': structuredClone( scope.input ), 'cache': structuredClone( scope.cache ) } )
+        const output = await step[ 'handler' ]( { 'session': Object.fromEntries( pairs ), 'input': structuredClone( scope.input ), 'cache': structuredClone( scope.cache ), 'runId': context.runId } )
         const { problems } = Answer
             .check( { 'schema': step[ 'output' ], 'value': output, 'path': 'output' } )
         if( problems.length > 0 ) { return Kinds.#fail( { 'code': 'WFL-028', 'values': { 'step': step[ 'id' ], 'problems': problems.join( '; ' ) } } ) }
