@@ -1,5 +1,5 @@
 import { describe, test } from 'node:test'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 
 import { testConfig } from '../config/tests.mjs'
@@ -221,6 +221,16 @@ const realFolderReadOnly = () => {
 }
 
 
+const binExecutable = () => {
+    const manifest = JSON.parse( readFileSync( resolve( sourceFolder, '..', 'package.json' ), 'utf8' ) )
+    const problems = Object
+        .entries( manifest[ 'bin' ] )
+        .filter( ( [ , file ] ) => ( statSync( resolve( sourceFolder, '..', file ) ).mode & 0o111 ) === 0 )
+        .map( ( [ name, file ] ) => `bin '${ name }' (${ file }) is not executable` )
+    return failWith( { problems } )
+}
+
+
 const runStructure = () => {
     describe( 'structure', () => {
         test( 'R1 case and direct files are named after a group', fileNames )
@@ -232,6 +242,7 @@ const runStructure = () => {
         test( 'R7 only the environment manager touches the file system', oneWriter )
         test( 'R8 databases are built in memory only, except the encrypted token store of the environment manager', databaseInMemory )
         test( 'R9 cases on the real schema folder only read', realFolderReadOnly )
+        test( 'R10 every bin file of the package is executable', binExecutable )
     } )
     return { 'status': true }
 }
