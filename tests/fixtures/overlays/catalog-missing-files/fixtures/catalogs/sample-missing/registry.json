@@ -1,0 +1,9 @@
+{
+    "name": "sample-missing",
+    "version": "4.0.0",
+    "description": "Catalog whose schema file and agent manifest do not exist",
+    "schemaSpec": "4.0.0",
+    "shared": [],
+    "schemas": [ { "namespace": "demo", "file": "providers/demo/missing.mjs", "name": "Demo" } ],
+    "agents": [ { "name": "research", "description": "x", "manifest": "agents/research/missing.mjs" } ]
+}

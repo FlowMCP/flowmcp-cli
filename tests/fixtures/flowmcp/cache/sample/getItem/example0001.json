@@ -1,0 +1,15 @@
+{
+    "data": {
+        "source": "Sample source",
+        "items": [
+            { "id": "example-1", "name": "Example one" },
+            { "id": "example-2", "name": "Example two" }
+        ]
+    },
+    "meta": {
+        "expiresAt": "2099-01-01T00:00:00.000Z",
+        "fetchedAt": "2026-12-20T00:00:00.000Z",
+        "size": 160,
+        "ttl": 2592000
+    }
+}

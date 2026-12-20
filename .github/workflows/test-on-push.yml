@@ -31,8 +31,10 @@ jobs:
           GIT_CONFIG_KEY_1: "url.https://github.com/.insteadOf"
           GIT_CONFIG_VALUE_1: "git@github.com:"
 
-      - name: Run Jest tests (with coverage)
-        run: npm run test:coverage:src
+      - name: Run tests (with coverage)
+        run: |
+          mkdir -p coverage
+          npm run test:coverage:ci
 
       - name: Upload coverage to Codecov (OIDC)
         uses: codecov/codecov-action@v5

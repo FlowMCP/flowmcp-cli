@@ -1,0 +1,23 @@
+{
+    "namespace": "demo",
+    "schemaFile": "demo",
+    "checkedAt": "2026-12-20T04:12:11.995Z",
+    "minWorkingTests": 2,
+    "keyGated": false,
+    "ok": true,
+    "passedDownloadable": 2,
+    "toolsBelowThreshold": [],
+    "perTool": {
+        "echo": {
+            "working": 2,
+            "total": 2,
+            "bar": 2,
+            "parameterless": false,
+            "class": "normal",
+            "level": "schema-validatable",
+            "maxResponseBytes": 27,
+            "large": false,
+            "extreme": false
+        }
+    }
+}

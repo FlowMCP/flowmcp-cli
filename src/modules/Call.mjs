@@ -1,0 +1,338 @@
+import { FlowMCP, IdResolver, ResourceDatabaseManager } from 'flowmcp'
+
+import { CacheEntry } from '../helpers/CacheEntry.mjs'
+import { ParamSchema } from '../helpers/ParamSchema.mjs'
+import { Schemas } from '../helpers/Schemas.mjs'
+import { Tools } from '../helpers/Tools.mjs'
+
+
+class Call {
+    static #authMarkers = [ 'HTTP 401', 'HTTP 403' ]
+    #environmentManager
+    #errorManager
+    #loaded
+    #schemas
+
+
+    constructor( { errorManager, environmentManager } ) {
+        this.#environmentManager = environmentManager
+        this.#errorManager = errorManager
+        this.#loaded = null
+        this.#schemas = new Schemas( { errorManager, environmentManager } )
+        Object.freeze( this )
+    }
+
+
+    async callListTools() {
+        const { status, errors, schemas } = await this.#schemas
+            .loadAll()
+        if( status === false ) { return { 'result': { errors, 'messages': [], 'status': false } } }
+        const loaded = schemas
+            .filter( ( schema ) => schema.loaded === true )
+        const skipped = schemas
+            .filter( ( schema ) => schema.loaded === false )
+            .map( ( schema ) => schema.errors[ 0 ].text )
+        const tools = loaded
+            .flatMap( ( schema ) => {
+                const { entries } = Tools
+                    .entries( { schema } )
+                return entries
+                    .map( ( entry ) => ( { 'description': entry.description, 'namespace': entry.namespace, 'routeName': entry.routeName, 'source': schema.source, 'toolName': entry.toolName, 'type': entry.type } ) )
+            } )
+        const result = { 'messages': skipped, 'status': true, 'toolCount': tools.length, tools }
+        return { result }
+    }
+
+
+    async callTool( { toolName, jsonArgs, noCache, refresh } ) {
+        const userParams = jsonArgs === null ? {} : jsonArgs
+        const { status: s1, errors: e1, name, source } = this
+            .#target( { toolName } )
+        if( s1 === false ) { return Call.#failed( { 'errors': e1 } ) }
+        const { status: s2, errors: e2, match } = await this
+            .#find( { name, source } )
+        if( s2 === false ) { return Call.#failed( { 'errors': e2 } ) }
+        if( match.kind === 'resource' ) { return this.#callResource( { match, userParams } ) }
+        const { main, routeName } = match
+        const required = Array.isArray( main[ 'requiredServerParams' ] ) ? main[ 'requiredServerParams' ] : []
+        const { status: s3, errors: e3, missing, serverParams } = this.#environmentManager
+            .serverParams( { required } )
+        if( s3 === false ) { return Call.#failed( { 'errors': e3 } ) }
+        if( missing.length > 0 ) {
+            const { file } = this
+                .#envFile()
+            return this.#fail( { 'code': 'CAL-008', 'values': { 'tool': toolName, 'keys': missing.join( ', ' ), file } } )
+        }
+        const { status: s4, errors: e4, params } = await this
+            .#checkParams( { match, toolName, userParams } )
+        if( s4 === false ) { return Call.#failed( { 'errors': e4 } ) }
+        const route = main[ 'tools' ][ routeName ]
+        const preload = route[ 'preload' ] === undefined ? null : route[ 'preload' ]
+        const cacheable = preload !== null && preload[ 'enabled' ] === true && noCache === false
+        const { key } = CacheEntry
+            .key( { 'namespace': main[ 'namespace' ], routeName, 'userParams': params } )
+        if( cacheable === true && refresh === false ) {
+            const { hit } = this
+                .#cached( { key } )
+            if( hit !== null ) { return { 'result': { 'cache': hit.cache, 'content': hit.data, 'messages': [], 'status': true, 'toolName': match.toolName } } }
+        }
+        const { status: s5, errors: e5, handlerMap } = await this.#schemas
+            .handlers( { main, 'handlersFn': match.handlersFn, 'listsFolder': match.listsFolder } )
+        if( s5 === false ) { return Call.#failed( { 'errors': e5 } ) }
+        const fetched = await FlowMCP
+            .fetch( { main, handlerMap, 'userParams': params, serverParams, routeName } )
+        const messages = Array.isArray( fetched[ 'messages' ] ) ? fetched[ 'messages' ] : []
+        if( fetched[ 'status' ] === false ) { return this.#fetchFailed( { messages, required, toolName: match.toolName } ) }
+        const content = fetched[ 'data' ] !== undefined && fetched[ 'data' ] !== null ? fetched[ 'data' ] : fetched
+        const result = { content, messages, 'status': true, 'toolName': match.toolName }
+        if( cacheable === false || messages.length > 0 ) { return { result } }
+        const { entry } = CacheEntry
+            .create( { 'data': content, 'ttl': preload[ 'ttl' ], 'now': Date.now() } )
+        const { status: stored, errors: storeErrors } = this.#environmentManager
+            .write( { 'profile': 'cache', 'file': key, 'content': entry } )
+        const cache = { 'expiresAt': entry.meta[ 'expiresAt' ], 'hit': false, stored }
+        const notes = storeErrors
+            .map( ( item ) => item.text )
+        return { 'result': Object.assign( result, { cache, 'messages': messages.concat( notes ) } ) }
+    }
+
+
+    async toolExample( { toolName } ) {
+        const { status: s1, name, source } = this
+            .#target( { toolName } )
+        if( s1 === false ) { return { 'example': null } }
+        const { status, match } = await this
+            .#find( { name, source } )
+        if( status === false || match.kind !== 'tool' ) { return { 'example': null } }
+        const { main, routeName } = match
+        const { sharedLists } = await this
+            .#sharedLists( { match } )
+        const { routeParameters } = Call
+            .#routeParameters( { main, routeName } )
+        const { parameters } = Tools
+            .parameters( { routeParameters, sharedLists } )
+        const { requiredParams } = Tools
+            .parameterDetails( { main, routeName } )
+        const pairs = requiredParams
+            .map( ( param ) => [ param.key, param.examples.length > 0 ? param.examples[ 0 ] : `<${ param.key }>` ] )
+        const params = Object
+            .fromEntries( pairs )
+        const description = typeof main[ 'tools' ][ routeName ][ 'description' ] === 'string' ? main[ 'tools' ][ routeName ][ 'description' ] : ''
+        return { 'example': { description, params, parameters } }
+    }
+
+
+    async #callResource( { match, userParams } ) {
+        const { main, resourceName, queryName } = match
+        const { status, errors, resourceHandlerMap, libraries } = await this.#schemas
+            .handlers( { main, 'handlersFn': match.handlersFn, 'listsFolder': match.listsFolder } )
+        if( status === false ) { return Call.#failed( { errors } ) }
+        const schemaRef = main[ 'namespace' ]
+        const { basisFolder } = ResourceDatabaseManager
+            .getBasisFolder()
+        const { missing } = this.#environmentManager
+            .missingDatabases( { 'resources': main[ 'resources' ], 'schemaDir': null, 'basis': basisFolder } )
+        if( missing.length > 0 ) {
+            const reason = missing
+                .map( ( item ) => `database of '${ item.resourceName }' not found at ${ item.file }; the CLI never creates it here, run resource create first` )
+                .join( '; ' )
+            return this.#fail( { 'code': 'CAL-012', 'values': { 'tool': match.toolName, reason } } )
+        }
+        try {
+            await FlowMCP
+                .initializeResourceDbs( { 'resources': main[ 'resources' ], schemaRef } )
+            const handlerMap = Object.hasOwn( resourceHandlerMap, resourceName ) ? resourceHandlerMap[ resourceName ] : {}
+            const { struct } = await FlowMCP
+                .executeResource( { 'resourceDefinition': main[ 'resources' ][ resourceName ], resourceName, queryName, userParams, handlerMap, schemaRef, libraries } )
+            if( struct[ 'status' ] === false ) {
+                return this.#fail( { 'code': 'CAL-012', 'values': { 'tool': match.toolName, 'reason': struct[ 'messages' ].join( '; ' ) } } )
+            }
+            return { 'result': { 'data': struct[ 'data' ], 'messages': struct[ 'messages' ], 'status': true } }
+        } catch( error ) {
+            return this.#fail( { 'code': 'CAL-012', 'values': { 'tool': match.toolName, 'reason': error.message } } )
+        }
+    }
+
+
+    #cached( { key } ) {
+        const { status, content } = this.#environmentManager
+            .read( { 'profile': 'cache', 'file': key } )
+        if( status === false ) { return { 'hit': null } }
+        const { expired } = CacheEntry
+            .isExpired( { 'meta': content[ 'meta' ], 'now': Date.now() } )
+        if( expired === true ) { return { 'hit': null } }
+        return { 'hit': { 'cache': { 'expiresAt': content[ 'meta' ][ 'expiresAt' ], 'fetchedAt': content[ 'meta' ][ 'fetchedAt' ], 'hit': true }, 'data': content[ 'data' ] } }
+    }
+
+
+    async #checkParams( { match, toolName, userParams } ) {
+        const { main, routeName } = match
+        const { sharedLists } = await this
+            .#sharedLists( { match } )
+        const { routeParameters } = Call
+            .#routeParameters( { main, routeName } )
+        const { parameters } = Tools
+            .parameters( { routeParameters, sharedLists } )
+        const expected = JSON.stringify( parameters )
+        const missing = Object
+            .entries( parameters )
+            .filter( ( [ key, definition ] ) => definition[ 'required' ] === true && userParams[ key ] === undefined )
+            .map( ( [ key ] ) => key )
+        if( missing.length > 0 ) {
+            const { entry } = this.#errorManager
+                .entry( { 'code': 'CAL-009', 'values': { 'tool': toolName, 'params': missing.join( ', ' ), expected } } )
+            return { 'status': false, 'errors': [ entry ], 'params': null }
+        }
+        const { userParams: params, issues } = ParamSchema
+            .apply( { 'namespace': main[ 'namespace' ], routeName, routeParameters, sharedLists, userParams } )
+        if( issues.length > 0 ) {
+            const { entry } = this.#errorManager
+                .entry( { 'code': 'CAL-002', 'values': { 'tool': toolName, 'issues': issues.join( '; ' ) } } )
+            return { 'status': false, 'errors': [ entry ], 'params': null }
+        }
+        return { 'status': true, 'errors': [], params }
+    }
+
+
+    #envFile() {
+        const { path } = this.#environmentManager
+            .location( { 'name': 'envFile', 'override': null } )
+        const { text: file } = this.#environmentManager
+            .display( { path } )
+        return { file }
+    }
+
+
+    #fail( { code, values } ) {
+        const { entry } = this.#errorManager
+            .entry( { code, values } )
+        return Call
+            .#failed( { 'errors': [ entry ] } )
+    }
+
+
+    #fetchFailed( { messages, required, toolName } ) {
+        const reason = messages.length > 0 ? messages.join( '; ' ) : 'no message from the API'
+        const auth = messages
+            .some( ( message ) => Call.#authMarkers.some( ( marker ) => String( message ).includes( marker ) ) )
+        if( auth === true && required.length > 0 ) {
+            const { file } = this
+                .#envFile()
+            return this.#fail( { 'code': 'CAL-011', 'values': { 'tool': toolName, reason, 'keys': required.join( ', ' ), file } } )
+        }
+        if( auth === true ) { return this.#fail( { 'code': 'CAL-013', 'values': { 'tool': toolName, reason } } ) }
+        return this.#fail( { 'code': 'CAL-010', 'values': { 'tool': toolName, reason } } )
+    }
+
+
+    async #find( { name, source } ) {
+        const { status, errors, schemas } = await this
+            .#loadedSchemas()
+        if( status === false ) { return { 'status': false, errors, 'match': null } }
+        const candidates = schemas
+            .filter( ( schema ) => schema.loaded === true && ( source === null || schema.source === source ) )
+        if( source !== null && candidates.length === 0 ) {
+            const { entry } = this.#errorManager
+                .entry( { 'code': 'CAL-006', 'values': { source } } )
+            return { 'status': false, 'errors': [ entry ], 'match': null }
+        }
+        const { match } = Call
+            .#match( { 'schemas': candidates, name } )
+        if( match !== null ) { return { 'status': true, 'errors': [], match } }
+        const { entry } = this.#errorManager
+            .entry( { 'code': 'CAL-007', 'values': { 'tool': name } } )
+        return { 'status': false, 'errors': [ entry ], 'match': null }
+    }
+
+
+    async #loadedSchemas() {
+        if( this.#loaded !== null ) { return this.#loaded }
+        const loaded = await this.#schemas
+            .loadAll()
+        if( loaded.status === true ) { this.#loaded = loaded }
+        return loaded
+    }
+
+
+    async #sharedLists( { match } ) {
+        const declared = Array.isArray( match.main[ 'sharedLists' ] ) ? match.main[ 'sharedLists' ] : []
+        if( declared.length === 0 ) { return { 'sharedLists': null } }
+        const { status, sharedLists } = await this.#schemas
+            .sharedLists( { 'main': match.main, 'listsFolder': match.listsFolder } )
+        return { 'sharedLists': status === true ? sharedLists : null }
+    }
+
+
+    #target( { toolName } ) {
+        const isSpec = toolName.includes( '/' ) && toolName.includes( '::' ) === false && toolName.endsWith( '.mjs' ) === false
+        if( isSpec === false ) { return { 'status': true, 'errors': [], 'name': toolName, 'source': null } }
+        const { valid, namespace, type, name: routeName, source } = IdResolver
+            .parseSpecId( { 'specId': toolName } )
+        const reject = ( code ) => {
+            const values = code === 'CAL-003' ? { 'tool': toolName } : { 'tool': toolName, type }
+            const { entry } = this.#errorManager
+                .entry( { code, values } )
+            return { 'status': false, 'errors': [ entry ], 'name': null, 'source': null }
+        }
+        if( valid !== true ) { return reject( 'CAL-003' ) }
+        if( type === 'schema' ) { return reject( 'CAL-004' ) }
+        if( type !== 'tool' ) { return reject( 'CAL-005' ) }
+        const { toolName: name } = FlowMCP
+            .buildToolName( { routeName, namespace } )
+        const own = source === undefined || source === null ? null : source
+        return { 'status': true, 'errors': [], name, 'source': own }
+    }
+
+
+    static #failed( { errors } ) {
+        return { 'result': { errors, 'messages': [], 'status': false } }
+    }
+
+
+    static #match( { schemas, name } ) {
+        const tools = schemas
+            .flatMap( ( schema ) => {
+                const routes = schema.main[ 'tools' ] === undefined ? {} : schema.main[ 'tools' ]
+                return Object
+                    .keys( routes )
+                    .map( ( routeName ) => {
+                        const { toolName } = FlowMCP
+                            .buildToolName( { routeName, 'namespace': schema.main[ 'namespace' ] } )
+                        return { 'kind': 'tool', routeName, schema, toolName }
+                    } )
+            } )
+        const tool = tools
+            .find( ( item ) => item.toolName === name )
+        if( tool !== undefined ) { return Call.#matchOf( { 'item': tool } ) }
+        const queries = schemas
+            .flatMap( ( schema ) => {
+                const resources = schema.main[ 'resources' ] === undefined ? {} : schema.main[ 'resources' ]
+                return Object
+                    .entries( resources )
+                    .flatMap( ( [ resourceName, resource ] ) => Object
+                        .keys( resource[ 'queries' ] === undefined ? {} : resource[ 'queries' ] )
+                        .map( ( queryName ) => ( { 'kind': 'resource', queryName, resourceName, schema, 'toolName': `${ queryName }_${ schema.main[ 'namespace' ] }` } ) ) )
+            } )
+        const query = queries
+            .find( ( item ) => item.toolName === name )
+        if( query !== undefined ) { return Call.#matchOf( { 'item': query } ) }
+        return { 'match': null }
+    }
+
+
+    static #matchOf( { item } ) {
+        const { schema } = item
+        const match = Object
+            .assign( {}, item, { 'handlersFn': schema.handlersFn, 'listsFolder': schema.listsFolder, 'main': schema.main } )
+        return { match }
+    }
+
+
+    static #routeParameters( { main, routeName } ) {
+        const parameters = main[ 'tools' ][ routeName ][ 'parameters' ]
+        return { 'routeParameters': Array.isArray( parameters ) ? parameters : [] }
+    }
+}
+
+
+export { Call }

@@ -1,6 +1,6 @@
 {
   "name": "flowmcp-cli",
-  "version": "4.8.0",
+  "version": "5.0.0",
   "description": "CLI for developing and validating FlowMCP schemas",
   "type": "module",
   "license": "MIT",
@@ -16,32 +16,20 @@
   "bin": {
     "flowmcp": "./src/index.mjs"
   },
-  "main": "./src/task/FlowMcpCli.mjs",
   "engines": {
     "node": ">=22.0.0"
   },
   "scripts": {
-    "test": "node --experimental-vm-modules node_modules/.bin/jest",
-    "test:coverage:src": "node --experimental-vm-modules node_modules/.bin/jest --coverage --collectCoverageFrom='src/**/*.mjs'",
-    "test:file": "node --experimental-vm-modules node_modules/.bin/jest",
-    "test:isolation": "bash scripts/friction-test-isolation.sh"
+    "test": "node --test tests/fast.test.mjs",
+    "test:all": "node --test tests/full.test.mjs",
+    "test:progress": "node tests/config/progress.mjs",
+    "test:coverage": "node --test --experimental-test-coverage --test-coverage-include='src/**' --test-coverage-lines=95 --test-coverage-branches=90 --test-coverage-functions=95 tests/fast.test.mjs",
+    "test:coverage:ci": "node --test --experimental-test-coverage --test-coverage-include='src/**' --test-coverage-lines=95 --test-coverage-branches=90 --test-coverage-functions=95 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info tests/fast.test.mjs"
   },
   "dependencies": {
     "better-sqlite3": "^12.6.2",
-    "chalk": "^5.6.2",
-    "figlet": "^1.11.3",
     "flowmcp": "github:FlowMCP/flowmcp-core#c3120f01ed5c98b240346097ec797af53f44a229",
-    "flowmcp-grading": "github:FlowMCP/flowmcp-grading#4f1fda02f0d230447b74a959275b345cd7becbf6",
-    "geo-csv-tsv-toolkit": "git+https://github.com/FlowMCP/geo-csv-tsv-toolkit.git#9899353c0abc4497477fe25c59dcb256314afe4e",
-    "geo-geojson-toolkit": "git+https://github.com/FlowMCP/geo-geojson-toolkit.git#762a925008c243301dbf37a047ae5ea9d88a5939",
-    "geo-gtfs-toolkit": "github:FlowMCP/geo-gtfs-toolkit#23f402cf367e7111212937fc54b969510edb51fc",
-    "geo-osm-toolkit": "github:FlowMCP/geo-osm-toolkit#dfdf80bacd5ef12fd8dce9cb7ce265ce20e4d97b",
-    "geo-zhv-toolkit": "git+https://github.com/FlowMCP/geo-zhv-toolkit.git#01db65d972a51ef86bbfaa6a568fadcd5cc899bb",
-    "inquirer": "^12.3.0"
-  },
-  "devDependencies": {
-    "@jest/globals": "^30.0.0",
-    "jest": "^30.0.0"
+    "flowmcp-grading": "github:FlowMCP/flowmcp-grading#4f1fda02f0d230447b74a959275b345cd7becbf6"
   },
   "overrides": {
     "glob": "^14.0.7",

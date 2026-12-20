@@ -1,0 +1,16 @@
+{
+    "tool": "echo",
+    "test": 1,
+    "description": "Echo a plain text",
+    "status": true,
+    "hasData": true,
+    "working": true,
+    "durationMs": 2,
+    "responseBytes": 12,
+    "large": false,
+    "extreme": false,
+    "error": null,
+    "response": {
+        "text": "a"
+    }
+}

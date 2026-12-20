@@ -1,0 +1,1 @@
+{ "scores": [ 1 ], "areas": [ { "area": "tool-description", "results": [ { "tool": "echo", "scores": { "q1": 9 }, "reasoning": "bad" } ] } ] }

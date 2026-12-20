@@ -2,21 +2,88 @@
 
 All notable changes to `flowmcp-cli` are documented here.
 
-## Deferred removals (next major)
+## 5.0.0 — 2026-12-20
 
-Two bridges are **kept on purpose** through the Memo-152 CLI split and are scheduled
-for removal with the next major release. They are intentional, not oversights:
+A refactor of the whole CLI. The commands stay; how they are built and how they answer changes.
+The previous code is in the git history before this release; nothing of it is kept in a second
+folder. The schema specification is not affected.
 
-- **`dev` prefix shim** (`src/index.mjs`, `isDevPrefix`) — a cosmetic no-op that strips
-  a leading `dev` positional so `flowmcp env …` and `flowmcp dev env …` hit the same
-  handler. Documented compatibility sugar. *Keep through the split, remove with the next major.*
-- **`dev allowlist add`/`remove` deprecation no-op** (`src/commands/AllowlistCommand.mjs`) —
-  since folder presence in `allowed-libraries` is the gate and the CLI never
-  installs; these subcommands now print the exact `npm install --prefix <path> <lib>`
-  command instead of acting. Fresh deprecation UX that users still rely on for the hint.
-  *Keep through the split, remove with the next major.*
+### Changed
 
-## Unreleased
+- **Structure:** one entry (`src/index.mjs` → `src/boot.mjs`) builds five managers
+  (`ErrorManager`, `EnvironmentManager`, `CommandManager`, `HandlerManager`, `ExecutionManager`).
+  Every command is a handler in `src/config/handlers.mjs`; everything that is data lives in
+  `src/config/`. Only the `EnvironmentManager` touches the disk.
+- **Answers:** every command prints one JSON object with `status`, `errors`, `messages`,
+  `defaults` and `hint`. Every caught error carries a code from `src/config/errorCodes.mjs`.
+- **Exit code:** every command with `status: false` ends with exit code 1 and a code in `errors`
+  (before: mostly exit 0 with `error` and `fix` as text). Grading included: every error and every
+  FAIL ends with exit 1.
+- **Unknown flags** are refused (`CMD-006`); before, they were ignored.
+- **Tests:** Jest is replaced by `node --test`. Every case is data, runs the real CLI in its own
+  temporary home, and a guard proves nothing changed outside the expected files. Coverage
+  thresholds: lines 95, branches 90, functions 95.
+- **Dependencies:** only `flowmcp`, `flowmcp-grading` and `better-sqlite3`. `chalk`, `figlet`,
+  `inquirer` and the five `geo-*-toolkit` packages are gone; libraries for schemas come from
+  `allowed-libraries` only.
+
+### Changed behaviour per command
+
+- **init** asks nothing; `--env-path <file>` names an existing `.env`. No demo schema, no local config.
+- **status** shows `schemaFolders` instead of `sources`; health checks only the global config,
+  the `.env` and the schema folders (groups and local config no longer count as errors).
+- **schemaFolders:** a relative path is read from `~/.flowmcp`; an invalid entry is an error
+  (`ENV-021`) instead of being skipped.
+- **search:** enum examples are no longer cut to 5; the alias search over `_registry.json` is gone;
+  an unreadable `.env` gives the results with note `ENV-019` instead of a crash.
+- **list** rebuilds the namespace index every time; **call** no longer writes it. The add-on path
+  (`SqliteGtfsRuntime`) in `list` and `call` is gone.
+- **Schemas with `routes` instead of `tools`** are reported as `SCH-009` in `messages` with a hint
+  to `migrate`, instead of being listed as tools without description.
+- **schemas** lists `file` and `ref` per schema only.
+- **version:** `name` is the command name from `bin` (`flowmcp`).
+- **help** exists as a command (`help`, `help <command>`).
+- **catalog generate** groups the tools by the `main.tags` of the schemas (a tool appears under
+  each of its tags, untagged tools under `(untagged)`), with the three most frequent namespaces per
+  tag. The fixed category list with provider names is gone.
+- **validate-catalog** checks spec 4.0.0 catalogs only, including required fields (`CAT-008`) and
+  unlisted files under `_lists/` and `providers/` (`CAT-006`, warning).
+- **lists** and **selection** read the schema folders (before, they looked under
+  `~/.flowmcp/schemas` and found nothing).
+- **prompt** reads the prompts that selections name; `prompt add` and `prompt remove` are gone.
+- **resource create** without `--yes` only prints the plan; **resource migrate** is removed.
+- **migrate** rewrites files only inside allowed folders (`ENV-006`); **migrate-config** resolves
+  references without a source across all sources and fails with `MIG-004` when an entry fails.
+- **env restore** never overwrites an existing `.env` (`ENV-012`); **env backup/diff/restore**
+  never print values; **env doctor** answers in JSON only, without `--print-signups`.
+- **cache clear** with an unknown namespace is an error (`CCH-002`); `cache status` reports the
+  real file size; broken cache files are named in `messages`.
+- **allowlist** answers with `folder`; the hint of `add`/`remove` is `CMD-020` in `messages`.
+- **grading deterministic:** a FAIL of the schema is an error (`GDE-007`, namespace `GDE-009`);
+  a failed rollup or grading write is an error too. Several schemas with the same tool give the
+  warning `GDE-005`. A failed `--only` view fails with `GDE-011`.
+- **grading worklist** answers `{ defects, count, target }` instead of a bare array.
+- **grading skill:** `emittedAreaSet` is read from `state.json` (before it was always `null`).
+- **grading state / doctor:** `nextAction` carries no inner `status`; a failed derivation fails the
+  command (`GST-007` to `GST-010`). `nextLoop` separates `openSchemas` and `openAreas`, and its
+  commands name only real areas in `--phase`.
+- **grading, tool target** (`ns/tool/name`) is resolved through the schemas of the namespace.
+- **grading export:** `--on-conflict` is removed; an existing export is never replaced.
+- **grading consume, schema mode:** results of the same area and tool are merged into one entry
+  (before, each result got the same file name and only the last one stayed).
+- **Paths** in every output are shown with `~` for the home folder.
+
+### Kept
+
+- A leading `dev` is still accepted and ignored, and `allowlist add`/`remove` still print the
+  install command instead of acting.
+
+### Removed
+
+- `src/task/FlowMcpCli.mjs` and every other internal module path. The CLI has no programmatic
+  entry; use the command `flowmcp` or the core package.
+
+## 4.8.x — unreleased changes on the previous structure
 
 ### Changed
 - Core is pinned to b0a6ae0. The CLI names the resource places once at start

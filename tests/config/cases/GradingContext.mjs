@@ -1,0 +1,30 @@
+const cases = {
+    'grading state': [
+        { 'id': 'grading-context-package-missing', 'kind': 'package', 'home': 'grading-island', 'argv': [ 'grading', 'state', 'demo' ], 'fault': { 'member': 'AreaDependencyGraph', 'mode': 'unavailable' }, 'expect': { 'status': false, 'codes': [ 'GRA-001' ], 'files': 'unchanged' }, 'cost': { 'seconds': 0.9, 'cpuSeconds': 0.5, 'network': false } },
+        { 'id': 'grading-context-package-export-missing', 'kind': 'package', 'home': 'grading-island', 'argv': [ 'grading', 'state', 'demo' ], 'fault': { 'member': 'AreaDependencyGraph', 'mode': 'missing' }, 'expect': { 'status': false, 'codes': [ 'GRA-001' ], 'files': 'unchanged' }, 'cost': { 'seconds': 0.9, 'cpuSeconds': 0.5, 'network': false } },
+        { 'id': 'grading-context-bad-id', 'kind': 'command', 'home': 'grading-island', 'argv': [ 'grading', 'state', 'Demo' ], 'expect': { 'status': false, 'codes': [ 'GRA-005' ], 'files': 'unchanged' }, 'cost': { 'seconds': 0.4, 'cpuSeconds': 0.2, 'network': false } },
+        { 'id': 'grading-context-provider-and-selection', 'kind': 'command', 'home': 'grading-island', 'overlays': [ 'grading-context-both' ], 'argv': [ 'grading', 'state', 'demo' ], 'expect': { 'status': false, 'codes': [ 'GRA-006' ], 'files': 'unchanged' }, 'cost': { 'seconds': 0.4, 'cpuSeconds': 0.2, 'network': false } },
+        { 'id': 'grading-context-target-unknown', 'kind': 'command', 'home': 'grading-island', 'argv': [ 'grading', 'state', 'nope' ], 'expect': { 'status': false, 'codes': [ 'GRA-007' ], 'files': 'unchanged' }, 'cost': { 'seconds': 0.4, 'cpuSeconds': 0.2, 'network': false } },
+        { 'id': 'grading-context-tool-unknown', 'kind': 'command', 'home': 'grading-island', 'argv': [ 'grading', 'state', 'demo/tool/nope' ], 'expect': { 'status': false, 'codes': [ 'GRA-008' ], 'files': 'unchanged' }, 'cost': { 'seconds': 0.4, 'cpuSeconds': 0.2, 'network': false } },
+        { 'id': 'grading-context-prompt-type', 'kind': 'command', 'home': 'grading-island', 'argv': [ 'grading', 'state', 'demo/prompt/x' ], 'expect': { 'status': false, 'codes': [ 'GRA-009' ], 'files': 'unchanged' }, 'cost': { 'seconds': 0.4, 'cpuSeconds': 0.2, 'network': false } }
+    ],
+    'grading reload': [
+        { 'id': 'grading-context-namespace-unknown', 'kind': 'command', 'home': 'grading-island', 'argv': [ 'grading', 'reload', 'nope' ], 'expect': { 'status': false, 'codes': [ 'GRA-002' ], 'files': 'unchanged' }, 'cost': { 'seconds': 0.4, 'cpuSeconds': 0.2, 'network': false } }
+    ],
+    'grading non-deterministic': [
+        { 'id': 'grading-context-member-not-found', 'kind': 'command', 'home': 'grading-island', 'overlays': [ 'grading-context-selection-missing-member' ], 'argv': [ 'grading', 'non-deterministic', 'sel', '--emit-prompts', '--quiet' ], 'expect': { 'status': false, 'codes': [ 'GRA-003' ], 'files': 'unchanged' }, 'cost': { 'seconds': 0.6, 'cpuSeconds': 0.3, 'network': false } },
+        { 'id': 'grading-context-member-id-invalid', 'kind': 'command', 'home': 'grading-island', 'overlays': [ 'grading-context-selection-bad-member' ], 'argv': [ 'grading', 'non-deterministic', 'sel', '--emit-prompts', '--quiet' ], 'expect': { 'status': false, 'codes': [ 'GRA-004' ], 'files': 'unchanged' }, 'cost': { 'seconds': 0.6, 'cpuSeconds': 0.3, 'network': false } },
+        { 'id': 'grading-context-selection-dry-run', 'kind': 'command', 'home': 'grading-island', 'overlays': [ 'grading-context-selection-empty' ], 'argv': [ 'grading', 'non-deterministic', 'sel', '--emit-prompts', '--no-save', '--quiet' ], 'expect': { 'status': false, 'codes': [ 'GRA-010' ], 'files': 'unchanged' }, 'cost': { 'seconds': 0.6, 'cpuSeconds': 0.3, 'network': false } },
+        { 'id': 'grading-context-selection-index-fails', 'kind': 'command', 'home': 'grading-island', 'overlays': [ 'grading-context-selection-empty' ], 'argv': [ 'grading', 'non-deterministic', 'sel', '--emit-prompts', '--quiet' ], 'expect': { 'status': false, 'codes': [ 'GRA-011' ], 'files': 'unchanged' }, 'cost': { 'seconds': 0.6, 'cpuSeconds': 0.3, 'network': false } },
+        { 'id': 'grading-context-state-exists', 'kind': 'command', 'home': 'grading-island', 'overlays': [ 'grading-context-state-only' ], 'argv': [ 'grading', 'non-deterministic', 'demo', '--emit-prompts', '--on-conflict', 'abort', '--quiet' ], 'expect': { 'status': false, 'codes': [ 'GRA-017' ], 'files': 'unchanged' }, 'cost': { 'seconds': 0.8, 'cpuSeconds': 0.5, 'network': false } },
+        { 'id': 'grading-context-member-source-missing', 'kind': 'command', 'home': 'grading-island', 'overlays': [ 'grading-context-selection-member-source' ], 'argv': [ 'grading', 'non-deterministic', 'sel', '--emit-prompts', '--member-source', '@home/src', '--quiet' ], 'expect': { 'status': false, 'codes': [ 'GRA-018' ], 'files': 'unchanged' }, 'cost': { 'seconds': 0.6, 'cpuSeconds': 0.3, 'network': false } },
+        { 'id': 'grading-context-precondition-fails', 'kind': 'command', 'home': 'grading-island', 'overlays': [ 'grading-context-selection-blocked' ], 'argv': [ 'grading', 'non-deterministic', 'sel', '--emit-prompts', '--quiet' ], 'expect': { 'status': false, 'codes': [ 'GRA-019' ], 'files': 'unchanged' }, 'cost': { 'seconds': 0.6, 'cpuSeconds': 0.3, 'network': false } }
+    ],
+    'grading finalize': [
+        { 'id': 'grading-context-rollup-fails', 'kind': 'command', 'home': 'basic', 'argv': [ 'grading', 'finalize', 'demo' ], 'expect': { 'status': false, 'codes': [ 'GRA-015' ], 'files': 'unchanged' }, 'cost': { 'seconds': 0.6, 'cpuSeconds': 0.3, 'network': false } },
+        { 'id': 'grading-context-proof-fails', 'kind': 'command', 'home': 'grading-island', 'overlays': [ 'grading-context-export-file' ], 'argv': [ 'grading', 'finalize', 'demo', '--export-dir', '@home/work/export-file' ], 'expect': { 'status': false, 'codes': [ 'GRA-016' ], 'files': { 'added': [ '.flowmcp/grading/providers/demo/index.json.backup-001-<stamp>' ], 'changed': [ '.flowmcp/grading/providers/demo/index.json' ] } }, 'cost': { 'seconds': 0.6, 'cpuSeconds': 0.3, 'network': false } }
+    ]
+}
+
+
+export { cases }

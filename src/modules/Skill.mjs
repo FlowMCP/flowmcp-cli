@@ -1,0 +1,263 @@
+import { FlowMCP } from 'flowmcp'
+
+import { Schemas } from '../helpers/Schemas.mjs'
+import { Skills } from '../helpers/Skills.mjs'
+
+
+class Skill {
+    static #toolVariants = [ 'call', 'description', 'meta', 'parameters', 'test' ]
+    static #namePattern = /^[a-zA-Z][a-zA-Z0-9_-]*$/
+    #environmentManager
+    #errorManager
+    #schemas
+    #skills
+
+
+    constructor( { errorManager, environmentManager } ) {
+        this.#environmentManager = environmentManager
+        this.#errorManager = errorManager
+        this.#schemas = new Schemas( { errorManager, environmentManager } )
+        this.#skills = new Skills( { errorManager, 'schemas': this.#schemas } )
+        Object.freeze( this )
+    }
+
+
+    renderText( { result } ) {
+        const plain = ( value ) => String( value === undefined || value === null ? '' : value )
+            .replace( /\s*\n\s*/g, ' ' )
+            .trim()
+        const cell = ( value ) => plain( value )
+            .replaceAll( '|', '\\|' )
+        const field = ( value ) => plain( value ).length > 0 ? plain( value ) : '(not set)'
+        const listOf = ( value ) => Array.isArray( value ) ? value : []
+        const { name, id, description, whenToUse, output, input, requires, tools, prefill, content } = result
+        const head = [ `# ${ name }`, '', field( description ), '', `- ID: \`${ id }\``, `- When to use: ${ field( whenToUse ) }`, `- Output: ${ field( output ) }` ]
+        const resources = listOf( requires[ 'resources' ] )
+        const external = listOf( requires[ 'external' ] )
+        const needs = []
+            .concat( resources.length > 0 ? [ `- Resources: ${ resources.join( ', ' ) }` ] : [] )
+            .concat( external.length > 0 ? [ `- External: ${ external.join( ', ' ) }` ] : [] )
+        const inputRows = input
+            .map( ( entry ) => {
+                const type = entry[ 'type' ] === 'enum' ? `enum (${ listOf( entry[ 'values' ] ).join( ', ' ) })` : entry[ 'type' ]
+                const required = entry[ 'required' ] === true ? 'yes' : 'no'
+                return `| ${ cell( entry[ 'key' ] ) } | ${ cell( type ) } | ${ required } | ${ cell( entry[ 'description' ] ) } |`
+            } )
+        const inputBlock = inputRows.length === 0 ? [] : [ '', '## Input', '', '| Key | Type | Required | Description |', '|-----|------|----------|-------------|' ].concat( inputRows )
+        const toolRows = tools
+            .map( ( entry ) => {
+                const cliName = entry[ 'toolName' ] === null ? entry[ 'problem' ] : `\`${ entry[ 'toolName' ] }\``
+                return `| \`${ cell( entry[ 'ref' ] ) }\` | ${ cell( cliName ) } |`
+            } )
+        const toolBlock = toolRows.length === 0 ? [] : [ '', '## Tools', '', 'Placeholders in the text name these tools. Call them with the CLI name.', '', '| In the text | CLI name |', '|-------------|----------|' ].concat( toolRows )
+        const prefillRows = prefill
+            .map( ( entry ) => {
+                const call = entry[ 'call' ] === null ? entry[ 'problem' ] : `\`${ entry[ 'call' ] }\``
+                return `| \`${ cell( entry[ 'tool' ] ) }\` | ${ cell( call ) } |`
+            } )
+        const prefillBlock = prefillRows.length === 0 ? [] : [ '', '## Prefill', '', '`skill show` does not run these calls. Run them yourself and use each result where the text says `{{prefill:...}}`.', '', '| Tool | Call |', '|------|------|' ].concat( prefillRows )
+        const text = head
+            .concat( needs, inputBlock, toolBlock, prefillBlock, [ '', '---', '', String( content ).trim() ] )
+            .join( '\n' )
+        return { text }
+    }
+
+
+    async skillShow( { ref } ) {
+        const { sourceName, namespace, skillName } = Skill
+            .#parseRef( { ref } )
+        const { status, errors, skills, messages } = await this.#skills
+            .collect()
+        if( status === false ) { return { 'result': { errors, 'messages': [], 'status': false } } }
+        const inScope = ( entry ) => entry.namespace === namespace && ( sourceName === null || entry.source === sourceName )
+        const scopeSkills = skills
+            .filter( inScope )
+        const scopeMessages = messages
+            .filter( inScope )
+            .map( ( message ) => message.text )
+        if( scopeSkills.length === 0 ) {
+            const where = sourceName === null ? `namespace '${ namespace }'` : `namespace '${ namespace }' of source '${ sourceName }'`
+            return this.#fail( { 'code': 'SKC-008', 'values': { where }, 'messages': scopeMessages } )
+        }
+        if( skillName === null ) { return this.#listing( { namespace, scopeSkills, scopeMessages } ) }
+        const matches = scopeSkills
+            .filter( ( entry ) => entry.name === skillName )
+        if( matches.length === 0 ) {
+            const available = scopeSkills
+                .map( ( entry ) => entry.name )
+                .join( ', ' )
+            return this.#fail( { 'code': 'SKC-009', 'values': { 'skill': skillName, namespace, available }, 'messages': scopeMessages } )
+        }
+        if( matches.length > 1 ) {
+            const choices = matches
+                .map( ( entry ) => `${ entry.source }:${ namespace }/skill/${ skillName }` )
+                .join( ', ' )
+            return this.#fail( { 'code': 'SKC-010', 'values': { 'skill': `${ namespace }/skill/${ skillName }`, 'count': matches.length, choices }, 'messages': scopeMessages } )
+        }
+        const [ match ] = matches
+        const { skill } = match
+        const { tools, prefill, messages: toolMessages } = await this
+            .#resolveTools( { match } )
+        const result = {
+            'content': skill[ 'content' ], 'description': skill[ 'description' ], 'file': match.file, 'id': `${ namespace }/skill/${ skillName }`,
+            'input': Array.isArray( skill[ 'input' ] ) ? skill[ 'input' ] : [], 'messages': scopeMessages.concat( toolMessages ), 'name': skillName,
+            namespace, 'output': skill[ 'output' ], prefill, 'requires': skill[ 'requires' ] === undefined ? {} : skill[ 'requires' ],
+            'source': match.source, 'status': true, tools, 'type': skill[ 'type' ], 'whenToUse': skill[ 'whenToUse' ]
+        }
+        return { result }
+    }
+
+
+    #fail( { code, values, messages } ) {
+        const { entry } = this.#errorManager
+            .entry( { code, values } )
+        return { 'result': { 'errors': [ entry ], messages, 'status': false } }
+    }
+
+
+    #listing( { namespace, scopeSkills, scopeMessages } ) {
+        const { name: cliName } = this.#environmentManager
+            .cli()
+        const names = scopeSkills
+            .map( ( entry ) => entry.name )
+        const listed = scopeSkills
+            .map( ( entry ) => {
+                const shared = names.indexOf( entry.name ) !== names.lastIndexOf( entry.name )
+                const prefix = shared === true ? `${ entry.source }:` : ''
+                return { 'description': entry.skill[ 'description' ], 'name': entry.name, 'show': `${ cliName } skill show ${ prefix }${ namespace }/skill/${ entry.name }`, 'source': entry.source, 'whenToUse': entry.skill[ 'whenToUse' ] }
+            } )
+        return { 'result': { 'messages': scopeMessages, namespace, 'skillCount': listed.length, 'skills': listed, 'status': true } }
+    }
+
+
+    async #resolveTools( { match } ) {
+        const { skill, source, namespace: folder, file: skillFile } = match
+        const requires = skill[ 'requires' ] === undefined ? {} : skill[ 'requires' ]
+        const requiredTools = Array.isArray( requires[ 'tools' ] ) ? requires[ 'tools' ] : []
+        const placeholderTools = ( Array.isArray( skill[ 'placeholders' ] ) ? skill[ 'placeholders' ] : [] )
+            .filter( ( placeholder ) => placeholder[ 'type' ] === 'tool' )
+            .map( ( placeholder ) => placeholder[ 'name' ] )
+        const prefillEntries = Array.isArray( skill[ 'prefill' ] ) ? skill[ 'prefill' ] : []
+        const refs = requiredTools
+            .concat( placeholderTools )
+            .filter( ( ref, index, all ) => all.indexOf( ref ) === index )
+        const folders = refs
+            .concat( prefillEntries.map( ( entry ) => entry[ 'tool' ] ) )
+            .map( ( ref ) => {
+                const { namespace } = Skill
+                    .#parseToolRef( { ref } )
+                return namespace
+            } )
+            .filter( ( name ) => name !== null )
+            .concat( [ folder ] )
+            .filter( ( name, index, all ) => all.indexOf( name ) === index )
+        const { index, messages: indexMessages } = await this
+            .#toolIndex( { source, folders } )
+        const lookups = refs
+            .concat( prefillEntries.map( ( entry ) => entry[ 'tool' ] ) )
+            .map( ( ref ) => {
+                const { toolName, problem, message } = this
+                    .#lookup( { ref, index, folder, skillFile } )
+                return { message, problem, ref, toolName }
+            } )
+        const found = ( ref ) => lookups.find( ( item ) => item.ref === ref )
+        const tools = refs
+            .map( ( ref ) => {
+                const { toolName, problem } = found( ref )
+                return problem === null ? { ref, toolName } : { problem, ref, toolName }
+            } )
+        const { name: cliName } = this.#environmentManager
+            .cli()
+        const prefill = prefillEntries
+            .map( ( entry ) => {
+                const tool = entry[ 'tool' ]
+                const params = entry[ 'params' ] === undefined ? {} : entry[ 'params' ]
+                const { toolName, problem } = found( tool )
+                const call = toolName === null ? null : `${ cliName } call ${ toolName } '${ JSON.stringify( params ) }'`
+                return problem === null ? { call, params, tool, toolName } : { call, params, problem, tool, toolName }
+            } )
+        const messages = indexMessages
+            .concat( lookups.map( ( item ) => item.message ) )
+            .filter( ( message, position, all ) => message !== null && all.indexOf( message ) === position )
+        return { tools, prefill, messages }
+    }
+
+
+    #lookup( { ref, index, folder, skillFile } ) {
+        const { base, namespace, routeName } = Skill
+            .#parseToolRef( { ref } )
+        const unique = ( entries ) => entries
+            .map( ( entry ) => entry.toolName )
+            .filter( ( name, position, all ) => all.indexOf( name ) === position )
+        const own = unique( index.filter( ( entry ) => entry.folder === folder && entry.routeName === base ) )
+        const useOwn = own.length > 0 || routeName === null
+        const candidates = useOwn === true ? own : unique( index.filter( ( entry ) => entry.namespace === namespace && entry.routeName === routeName ) )
+        const scope = useOwn === true ? `folder '${ folder }'` : `namespace '${ namespace }'`
+        if( candidates.length === 1 ) { return { 'toolName': candidates[ 0 ], 'problem': null, 'message': null } }
+        if( candidates.length === 0 ) {
+            const { text } = this.#errorManager
+                .text( { 'code': 'SKC-011', 'values': { 'file': skillFile, ref, scope } } )
+            return { 'toolName': null, 'problem': 'not found (SKC-011)', 'message': text }
+        }
+        const { text } = this.#errorManager
+            .text( { 'code': 'SKC-012', 'values': { 'file': skillFile, ref, 'candidates': candidates.join( ', ' ) } } )
+        return { 'toolName': null, 'problem': `ambiguous: ${ candidates.join( ', ' ) } (SKC-012)`, 'message': text }
+    }
+
+
+    async #toolIndex( { source, folders } ) {
+        const { status, errors, sources } = this.#schemas
+            .sources()
+        if( status === false ) { return { 'index': [], 'messages': errors.map( ( entry ) => entry.text ) } }
+        const own = sources
+            .find( ( entry ) => entry.name === source )
+        const entries = ( own === undefined ? [] : own.schemas )
+            .filter( ( entry ) => folders.some( ( name ) => entry.file.startsWith( `${ name }/` ) ) )
+        const collected = await entries
+            .reduce( ( promise, entry ) => promise.then( async ( done ) => {
+                const { status: loaded, errors: loadErrors, main } = await this.#schemas
+                    .load( { 'filePath': entry.filePath, 'bustCache': false } )
+                if( loaded === false ) {
+                    const { text } = this.#errorManager
+                        .text( { 'code': 'SKC-013', 'values': { 'ref': entry.ref, 'reason': loadErrors[ 0 ].text } } )
+                    return { 'index': done.index, 'messages': done.messages.concat( [ text ] ) }
+                }
+                const folder = entry.file.slice( 0, entry.file.indexOf( '/' ) )
+                const items = Object
+                    .keys( main[ 'tools' ] === undefined ? {} : main[ 'tools' ] )
+                    .map( ( routeName ) => {
+                        const { toolName } = FlowMCP
+                            .buildToolName( { routeName, 'namespace': main[ 'namespace' ] } )
+                        return { folder, 'namespace': main[ 'namespace' ], routeName, toolName }
+                    } )
+                return { 'index': done.index.concat( items ), 'messages': done.messages }
+            } ), Promise.resolve( { 'index': [], 'messages': [] } ) )
+        return collected
+    }
+
+
+    static #parseRef( { ref } ) {
+        const colon = ref.indexOf( ':' )
+        const sourceName = colon === -1 ? null : ref.slice( 0, colon )
+        const rest = colon === -1 ? ref : ref.slice( colon + 1 )
+        const [ namespace, , skillName ] = rest.split( '/' )
+        return { sourceName, namespace, 'skillName': skillName === undefined ? null : skillName }
+    }
+
+
+    static #parseToolRef( { ref } ) {
+        if( typeof ref !== 'string' || ref.length === 0 ) { return { 'base': '', 'namespace': null, 'routeName': null } }
+        const variantIndex = ref.lastIndexOf( ':' )
+        const variant = variantIndex === -1 ? null : ref.slice( variantIndex + 1 )
+        const base = variant !== null && Skill.#toolVariants.includes( variant ) ? ref.slice( 0, variantIndex ) : ref
+        const parts = base.split( '/' )
+        const names = parts
+            .every( ( part ) => Skill.#namePattern.test( part ) )
+        const qualified = names === true && ( parts.length === 2 || ( parts.length === 3 && parts[ 1 ] === 'tool' ) )
+        if( qualified === false ) { return { base, 'namespace': null, 'routeName': null } }
+        return { base, 'namespace': parts[ 0 ], 'routeName': parts[ parts.length - 1 ] }
+    }
+}
+
+
+export { Skill }

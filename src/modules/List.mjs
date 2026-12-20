@@ -1,0 +1,99 @@
+import { CatalogIndex, FlowMCP } from 'flowmcp'
+
+import { Schemas } from '../helpers/Schemas.mjs'
+import { Tools } from '../helpers/Tools.mjs'
+
+
+class List {
+    #environmentManager
+    #errorManager
+    #schemas
+
+
+    constructor( { errorManager, environmentManager } ) {
+        this.#environmentManager = environmentManager
+        this.#errorManager = errorManager
+        this.#schemas = new Schemas( { errorManager, environmentManager } )
+        Object.freeze( this )
+    }
+
+
+    async list() {
+        const { status, errors, schemas } = await this.#schemas
+            .loadAll()
+        if( status === false ) { return { 'result': { errors, 'messages': [], 'status': false } } }
+        const loaded = schemas
+            .filter( ( schema ) => schema.loaded === true )
+        const skipped = schemas
+            .filter( ( schema ) => schema.loaded === false )
+            .map( ( schema ) => {
+                const { text } = this.#errorManager
+                    .message( { 'key': 'list.skipped', 'values': { 'ref': schema.ref, 'reason': schema.errors[ 0 ].text } } )
+                return text
+            } )
+        const perSchema = await loaded
+            .reduce( ( promise, schema ) => promise.then( async ( done ) => {
+                const { tools, notes } = await this.#toolsOf( { schema } )
+                return { 'notes': done.notes.concat( notes ), 'tools': done.tools.concat( tools ) }
+            } ), Promise.resolve( { 'notes': [], 'tools': [] } ) )
+        const indexInput = loaded
+            .map( ( schema ) => ( { 'file': schema.file, 'main': schema.main, 'source': schema.source } ) )
+        const { index } = CatalogIndex
+            .build( { 'schemas': indexInput } )
+        const { warnings: collisionWarnings } = CatalogIndex
+            .formatCollisionWarnings( { 'collisions': index[ 'collisions' ] } )
+        const disabledCount = perSchema.tools
+            .filter( ( tool ) => tool.disabled === true )
+            .length
+        const messages = Array
+            .from( new Set( skipped.concat( perSchema.notes ) ) )
+        const result = { collisionWarnings, disabledCount, messages, 'status': true, 'toolCount': perSchema.tools.length, 'tools': perSchema.tools }
+        return { result }
+    }
+
+
+    async #toolsOf( { schema } ) {
+        const { main } = schema
+        const routes = main[ 'tools' ] === undefined ? {} : main[ 'tools' ]
+        const required = Array.isArray( main[ 'requiredServerParams' ] ) ? main[ 'requiredServerParams' ] : []
+        const { status: envRead, errors: envErrors, missing: absent } = this.#environmentManager
+            .serverParams( { required } )
+        const missing = envRead === true ? absent : required
+        const envNotes = envRead === true ? [] : envErrors.map( ( entry ) => entry.text )
+        const { sharedLists, notes: listNotes } = await this
+            .#sharedListsOf( { schema } )
+        const notes = envNotes
+            .concat( listNotes )
+        const tags = Array.isArray( main[ 'tags' ] ) ? main[ 'tags' ] : []
+        const tools = Object
+            .entries( routes )
+            .map( ( [ routeName, route ] ) => {
+                const { toolName: name } = FlowMCP
+                    .buildToolName( { routeName, 'namespace': main[ 'namespace' ] } )
+                const routeParameters = Array.isArray( route[ 'parameters' ] ) ? route[ 'parameters' ] : []
+                const { parameters } = Tools
+                    .parameters( { routeParameters, sharedLists } )
+                const description = typeof route[ 'description' ] === 'string' ? route[ 'description' ] : ''
+                const entry = { description, name, parameters, tags }
+                if( missing.length === 0 ) { return entry }
+                return Object
+                    .assign( entry, { 'disabled': true, 'disabledReason': `missing ${ missing.join( ', ' ) }` } )
+            } )
+        return { tools, notes }
+    }
+
+
+    async #sharedListsOf( { schema } ) {
+        const declared = Array.isArray( schema.main[ 'sharedLists' ] ) ? schema.main[ 'sharedLists' ] : []
+        if( declared.length === 0 ) { return { 'sharedLists': null, 'notes': [] } }
+        const { status, errors, sharedLists } = await this.#schemas
+            .sharedLists( { 'main': schema.main, 'listsFolder': schema.listsFolder } )
+        if( status === true ) { return { sharedLists, 'notes': [] } }
+        const notes = errors
+            .map( ( entry ) => entry.text )
+        return { 'sharedLists': null, notes }
+    }
+}
+
+
+export { List }

@@ -1,0 +1,5 @@
+{ "name": "flowmcp-community", "version": "4.0.0", "description": "Test catalog", "schemaSpec": "4.0.0",
+  "shared": [ { "file": "_lists/evm-chains.mjs", "name": "evmChains" } ],
+  "schemas": [ { "namespace": "demo", "file": "providers/demo/price.mjs", "name": "Demo", "requiredServerParams": [], "hasHandlers": false, "sharedLists": [] } ],
+  "agents": [ { "name": "research", "description": "x", "manifest": "agents/research/agent.mjs" } ],
+  "selections": [ { "name": "evm", "description": "x", "file": "selections/evm/selection.mjs" } ] }

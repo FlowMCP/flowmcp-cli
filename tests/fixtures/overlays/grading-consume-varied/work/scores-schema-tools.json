@@ -1,0 +1,1 @@
+{ "scores": [ 3, 2 ], "areas": [ { "area": "single-test", "results": [ { "tool": "echo", "scores": { "clarity": 3 }, "reasoning": "Sample tool answer." }, { "scores": { "clarity": 2 }, "reasoning": "Sample schema answer." } ] }, { "area": "tools-aggregate-schema" } ] }

@@ -1,0 +1,1 @@
+{ "scores": [ 4, 3 ], "taskId": "task-sample", "areas": [ { "area": "namespace-description", "results": [ { "scores": { "clarity": 4 }, "reasoning": "Sample one." }, { "scores": { "clarity": 3 }, "reasoning": "Sample two." } ] } ] }

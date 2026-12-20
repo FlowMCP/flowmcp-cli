@@ -1,0 +1,30 @@
+{
+    "schemaId": "demo",
+    "gradingTier": "autonomous",
+    "grader": {
+        "kind": "script"
+    },
+    "gradings": [
+        {
+            "dimension": "schemaStructureValid",
+            "score": "pass",
+            "determinism": "deterministic",
+            "weight": 1,
+            "reasoning": "deterministic tools-aggregate-schema: structural v4 validation passed",
+            "recordedAt": "2026-12-20T04-12-11Z"
+        }
+    ],
+    "categoricalVeto": null,
+    "aggregateGrade": "B",
+    "maxAttainableGrade": "B",
+    "previousGradingId": null,
+    "createdAt": "2026-12-20T04:12:12.003Z",
+    "updatedAt": "2026-12-20T04:12:12.003Z",
+    "options": {},
+    "area": "tools-aggregate-schema",
+    "grade": "B",
+    "rawGrade": "A",
+    "normalizedScore": 5,
+    "gradingMode": "partial",
+    "schemaHash": "39f625cd"
+}

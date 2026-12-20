@@ -1,0 +1,17 @@
+{
+    "tool": "echo",
+    "test": 2,
+    "description": "Echo an upper text",
+    "status": true,
+    "hasData": true,
+    "working": true,
+    "durationMs": 0,
+    "responseBytes": 27,
+    "large": false,
+    "extreme": false,
+    "error": null,
+    "response": {
+        "text": "b",
+        "mode": "upper"
+    }
+}
