@@ -60,20 +60,103 @@ const answerBroken = ( { section, key, value, argv } ) => {
 
 
 const calls = {
-    'commandManagerConfigValid': () => brokenCommands( { 'change': () => ( { 'status': true } ) } ),
-    'commandManagerConfigExtraKey': () => brokenCommands( { 'change': ( { config } ) => Object.assign( config, { 'extra': {} } ) } ),
-    'commandManagerConfigNoDescription': () => brokenCommands( { 'change': ( { config } ) => Object.assign( config.tree.status, { 'description': '' } ) } ),
-    'commandManagerConfigUnknownFlag': () => brokenCommands( { 'change': ( { config } ) => Object.assign( config.tree.status, { 'flags': [ 'nope-flag' ] } ) } ),
-    'commandManagerConfigDoubleAlias': () => brokenCommands( { 'change': ( { config } ) => Object.assign( config.tree.grading.children.deterministic.help, { 'aliases': [ 'doctor' ] } ) } ),
-    'commandManagerConfigUnknownNote': () => brokenCommands( { 'change': ( { config } ) => Object.assign( config.tree.doctor.help, { 'notes': [ 'nope' ] } ) } ),
-    'commandManagerConfigUnknownOutput': () => brokenCommands( { 'change': ( { config } ) => Object.assign( config.tree.status, { 'output': 'xml' } ) } ),
-    'commandManagerConfigUnknownType': () => brokenCommands( { 'change': ( { config } ) => Object.assign( config.args.alias, { 'type': 'nopeType' } ) } ),
-    'commandManagerConfigBadBase': () => brokenCommands( { 'change': ( { config } ) => Object.assign( config.types.grade, { 'base': 'float' } ) } ),
-    'commandManagerConfigSourceWithoutListAllowed': () => brokenCommands( { 'change': ( { config } ) => Object.assign( config.types.namespace, { 'listAllowed': null } ) } ),
-    'commandManagerConfigBadRange': () => brokenCommands( { 'change': ( { config } ) => Object.assign( config.types.agentTurns, { 'min': 200 } ) } ),
-    'commandManagerConfigUnknownRequirement': () => brokenCommands( { 'change': ( { config } ) => Object.assign( config.tree.status, { 'requires': [ 'nope' ] } ) } ),
-    'commandManagerConfigUnknownArg': () => brokenCommands( { 'change': ( { config } ) => Object.assign( config.tree.status, { 'args': [ 'nopeArg' ] } ) } ),
-    'commandManagerConfigEmptyGroup': () => brokenCommands( { 'change': ( { config } ) => Object.assign( config.tree.cache, { 'children': {} } ) } ),
+    'commandManagerConfigValid': () => {
+        const change = () => {
+            return { 'status': true }
+        }
+        return brokenCommands( { change } )
+    },
+    'commandManagerConfigExtraKey': () => {
+        const change = ( { config } ) => {
+            Object
+                .assign( config, { 'extra': {} } )
+        }
+        return brokenCommands( { change } )
+    },
+    'commandManagerConfigNoDescription': () => {
+        const change = ( { config } ) => {
+            Object
+                .assign( config.tree.status, { 'description': '' } )
+        }
+        return brokenCommands( { change } )
+    },
+    'commandManagerConfigUnknownFlag': () => {
+        const change = ( { config } ) => {
+            Object
+                .assign( config.tree.status, { 'flags': [ 'nope-flag' ] } )
+        }
+        return brokenCommands( { change } )
+    },
+    'commandManagerConfigDoubleAlias': () => {
+        const change = ( { config } ) => {
+            Object
+                .assign( config.tree.grading.children.deterministic.help, { 'aliases': [ 'doctor' ] } )
+        }
+        return brokenCommands( { change } )
+    },
+    'commandManagerConfigUnknownNote': () => {
+        const change = ( { config } ) => {
+            Object
+                .assign( config.tree.doctor.help, { 'notes': [ 'nope' ] } )
+        }
+        return brokenCommands( { change } )
+    },
+    'commandManagerConfigUnknownOutput': () => {
+        const change = ( { config } ) => {
+            Object
+                .assign( config.tree.status, { 'output': 'xml' } )
+        }
+        return brokenCommands( { change } )
+    },
+    'commandManagerConfigUnknownType': () => {
+        const change = ( { config } ) => {
+            Object
+                .assign( config.args.alias, { 'type': 'nopeType' } )
+        }
+        return brokenCommands( { change } )
+    },
+    'commandManagerConfigBadBase': () => {
+        const change = ( { config } ) => {
+            Object
+                .assign( config.types.grade, { 'base': 'float' } )
+        }
+        return brokenCommands( { change } )
+    },
+    'commandManagerConfigSourceWithoutListAllowed': () => {
+        const change = ( { config } ) => {
+            Object
+                .assign( config.types.namespace, { 'listAllowed': null } )
+        }
+        return brokenCommands( { change } )
+    },
+    'commandManagerConfigBadRange': () => {
+        const change = ( { config } ) => {
+            Object
+                .assign( config.types.agentTurns, { 'min': 200 } )
+        }
+        return brokenCommands( { change } )
+    },
+    'commandManagerConfigUnknownRequirement': () => {
+        const change = ( { config } ) => {
+            Object
+                .assign( config.tree.status, { 'requires': [ 'nope' ] } )
+        }
+        return brokenCommands( { change } )
+    },
+    'commandManagerConfigUnknownArg': () => {
+        const change = ( { config } ) => {
+            Object
+                .assign( config.tree.status, { 'args': [ 'nopeArg' ] } )
+        }
+        return brokenCommands( { change } )
+    },
+    'commandManagerConfigEmptyGroup': () => {
+        const change = ( { config } ) => {
+            Object
+                .assign( config.tree.cache, { 'children': {} } )
+        }
+        return brokenCommands( { change } )
+    },
     'commandManagerHandlerConfigMissingHandler': () => {
         const { value } = without( { 'object': handlerConfig.handlers, 'key': 'status' } )
         const { handlers } = handlerSection( { 'section': 'handlers', value } )
@@ -102,16 +185,52 @@ const calls = {
         return createOnly( { handlers, 'classes': moduleClasses } )
     },
     'commandManagerHandlerModuleThrowsAtStart': () => {
-        const Broken = class { constructor() { throw new Error( 'test module broken' ) } }
-        const { value: classes } = withEntry( { 'object': moduleClasses, 'key': 'Broken', 'value': { 'moduleClass': Broken, 'crashCode': 'HLP-099' } } )
+        const Broken = class {
+            constructor() {
+                throw new Error( 'test module broken' )
+            }
+        }
+        const value = { 'moduleClass': Broken, 'crashCode': 'HLP-099' }
+        const { value: classes } = withEntry( { 'object': moduleClasses, 'key': 'Broken', value } )
         return createOnly( { 'handlers': handlerConfig, classes } )
     },
-    'commandManagerHandlerThrows': () => answerBroken( { 'section': 'handlers', 'key': 'status', 'value': async () => { throw new Error( 'test handler broken' ) }, 'argv': [ 'status' ] } ),
-    'commandManagerHintThrows': () => answerBroken( { 'section': 'hints', 'key': 'toolExample', 'value': async () => { throw new Error( 'test hint broken' ) }, 'argv': [ 'call', 'demo/tool/echo', '{bad' ] } ),
-    'commandManagerRequirementCheckThrows': () => answerBroken( { 'section': 'requirementChecks', 'key': 'initialized', 'value': async () => { throw new Error( 'test requirement broken' ) }, 'argv': [ 'list' ] } ),
-    'commandManagerValueSourceThrows': () => answerBroken( { 'section': 'valueSources', 'key': 'namespaces', 'value': async () => { throw new Error( 'test value source broken' ) }, 'argv': [ 'env', 'doctor', '--schema', 'demo' ] } ),
-    'commandManagerHandlerAnswersWrongShape': () => answerBroken( { 'section': 'handlers', 'key': 'status', 'value': async () => ( { 'result': {}, 'summary': null, 'text': null } ), 'argv': [ 'status' ] } ),
-    'commandManagerHandlerReadsUndeclaredArg': () => answerBroken( { 'section': 'handlers', 'key': 'cache status', 'value': async ( { args } ) => ( { 'result': { 'messages': [], 'status': true, 'value': args.nope }, 'summary': null, 'text': null } ), 'argv': [ 'cache', 'status' ] } ),
+    'commandManagerHandlerThrows': () => {
+        const value = async () => {
+            throw new Error( 'test handler broken' )
+        }
+        return answerBroken( { 'section': 'handlers', 'key': 'status', value, 'argv': [ 'status' ] } )
+    },
+    'commandManagerHintThrows': () => {
+        const value = async () => {
+            throw new Error( 'test hint broken' )
+        }
+        return answerBroken( { 'section': 'hints', 'key': 'toolExample', value, 'argv': [ 'call', 'demo/tool/echo', '{bad' ] } )
+    },
+    'commandManagerRequirementCheckThrows': () => {
+        const value = async () => {
+            throw new Error( 'test requirement broken' )
+        }
+        return answerBroken( { 'section': 'requirementChecks', 'key': 'initialized', value, 'argv': [ 'list' ] } )
+    },
+    'commandManagerValueSourceThrows': () => {
+        const value = async () => {
+            throw new Error( 'test value source broken' )
+        }
+        return answerBroken( { 'section': 'valueSources', 'key': 'namespaces', value, 'argv': [ 'env', 'doctor', '--schema', 'demo' ] } )
+    },
+    'commandManagerHandlerAnswersWrongShape': () => {
+        const value = async () => {
+            return { 'result': {}, 'summary': null, 'text': null }
+        }
+        return answerBroken( { 'section': 'handlers', 'key': 'status', value, 'argv': [ 'status' ] } )
+    },
+    'commandManagerHandlerReadsUndeclaredArg': () => {
+        const value = async ( { args } ) => {
+            const result = { 'messages': [], 'status': true, 'value': args.nope }
+            return { result, 'summary': null, 'text': null }
+        }
+        return answerBroken( { 'section': 'handlers', 'key': 'cache status', value, 'argv': [ 'cache', 'status' ] } )
+    },
     'commandManagerRequiredFlagMissing': () => {
         const config = structuredClone( commandConfig )
         Object.assign( config.tree.status, { 'flags': [ 'force' ], 'constraints': { 'exactlyOne': [], 'required': [ 'force' ] } } )
@@ -125,7 +244,10 @@ const calls = {
     },
     'commandManagerParseThrows': async () => {
         const { errorManager } = createErrorManager()
-        const commandManager = { 'parse': () => { throw new Error( 'test parse broken' ) } }
+        const parse = () => {
+            throw new Error( 'test parse broken' )
+        }
+        const commandManager = { parse }
         const { executionManager } = ExecutionManager
             .create( { commandManager, 'handlerManager': null, errorManager } )
         const { result } = await executionManager

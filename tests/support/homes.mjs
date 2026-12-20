@@ -59,7 +59,9 @@ const basic = ( { home } ) => {
 
 
 const builders = {
-    'empty': ( { home } ) => ( { home } ),
+    'empty': ( { home } ) => {
+        return { home }
+    },
     'keys-only': ( { home } ) => {
         cpSync( join( fixtures, 'flowmcp', 'dot.envfile' ), join( home, 'keys.envfile' ) )
         return { home }
