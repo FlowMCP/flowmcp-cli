@@ -127,15 +127,22 @@ const openActions = async ( { home, runId, kind, count } ) => pollUntil( {
 } )
 
 
-const writeSubagent = ( { home, prompt, callId, runId, folder } ) => {
+const writeMainRow = ( { home, prompt, callId, runId, folder } ) => {
+    const base = join( home, '.flowmcp', 'sessions', 'sample-project' )
+    const call = JSON.stringify( { 'type': 'assistant', 'message': { 'role': 'assistant', 'content': [ { 'type': 'tool_use', 'id': `toolu_${ runId }_${ callId }`, 'name': 'Task', 'input': { prompt } } ] } } )
+    appendFileSync( join( base, `${ folder }.jsonl` ), `${ call }\n` )
+    return { 'written': true }
+}
+
+
+const writeSubagent = ( { home, prompt, callId, runId, folder, mainRow } ) => {
     const base = join( home, '.flowmcp', 'sessions', 'sample-project' )
     const subFolder = join( base, folder, 'subagents' )
     mkdirSync( subFolder, { 'recursive': true } )
     const first = JSON.stringify( { 'type': 'user', 'message': { 'role': 'user', 'content': prompt } } )
     const submit = JSON.stringify( { 'type': 'assistant', 'command': `flowmcp workflow submit ${ runId } ${ callId }` } )
     writeFileSync( join( subFolder, `agent-${ runId }-${ callId }.jsonl` ), `${ first }\n${ submit }\n` )
-    const call = JSON.stringify( { 'type': 'assistant', 'message': { 'role': 'assistant', 'content': [ { 'type': 'tool_use', 'id': `toolu_${ runId }_${ callId }`, 'name': 'Task', 'input': { prompt } } ] } } )
-    appendFileSync( join( base, `${ folder }.jsonl` ), `${ call }\n` )
+    if( mainRow === true ) { writeMainRow( { home, prompt, callId, runId, folder } ) }
     return { 'written': true }
 }
 
@@ -145,7 +152,7 @@ const answerTasks = async ( { home, run, runId, session, folder } ) => {
         .reduce( async ( previous, callId ) => {
             const done = await previous
             const task = await run( [ 'workflow', 'task', runId, callId, '--session', session, '--json' ] )
-            writeSubagent( { home, 'prompt': task.prompt, callId, runId, folder } )
+            writeSubagent( { home, 'prompt': task.prompt, callId, runId, folder, 'mainRow': true } )
             const submitted = await run( [ 'workflow', 'submit', runId, callId, '{"colour":"blue"}', '--session', session ] )
             return done.concat( [ submitted ] )
         }, Promise.resolve( [] ) )
@@ -415,6 +422,27 @@ const calls = {
             [ done.status === true && done.output.agreed === true && done.output.majority === 'blue', `run: ${ JSON.stringify( done ) }` ],
             [ shown.verification !== null && shown.verification.valid === true && shown.verification.atEnd !== null && shown.verification.atEnd.status === 'passed', `verification: ${ JSON.stringify( shown.verification ) }` ],
             [ result.status === true && result.verification.valid === true, `result: ${ JSON.stringify( result ) }` ]
+        ] } )
+    },
+    'workflowBenchLateRow': async () => {
+        const { home, run } = open( { 'overlays': withSession, 'edit': null } )
+        const started = run( [ 'workflow', 'start', 'sample-bench', '--input', '{"item":"leaf"}', '--session', sessionId, '--foreground' ] )
+        const runId = await runNumber( { home, 'number': 1 } )
+        await openActions( { home, runId, 'kind': 'spawn-agent', 'count': 2 } )
+        const taskOne = await run( [ 'workflow', 'task', runId, 'one', '--session', sessionId, '--json' ] )
+        writeSubagent( { home, 'prompt': taskOne.prompt, 'callId': 'one', runId, 'folder': sessionId, 'mainRow': false } )
+        const early = await run( [ 'workflow', 'submit', runId, 'one', '{"colour":"blue"}', '--session', sessionId ] )
+        writeMainRow( { home, 'prompt': taskOne.prompt, 'callId': 'one', runId, 'folder': sessionId } )
+        const taskTwo = await run( [ 'workflow', 'task', runId, 'two', '--session', sessionId, '--json' ] )
+        writeSubagent( { home, 'prompt': taskTwo.prompt, 'callId': 'two', runId, 'folder': sessionId, 'mainRow': true } )
+        await run( [ 'workflow', 'submit', runId, 'two', '{"colour":"blue"}', '--session', sessionId ] )
+        const done = await started
+        const shown = await run( [ 'workflow', 'status', runId ] )
+        const protocolAtSubmit = early !== null && early.checks !== undefined ? early.checks.find( ( check ) => check.check === 'protocol-as-expected' ) : undefined
+        return verdict( { 'checks': [
+            [ protocolAtSubmit !== undefined && protocolAtSubmit.passed === false, `protocol at submit: ${ JSON.stringify( early ) }` ],
+            [ done.status === true, `run: ${ JSON.stringify( done ) }` ],
+            [ shown.verification !== null && shown.verification.valid === true && shown.verification.atEnd.status === 'passed', `verification checked again at the end: ${ JSON.stringify( shown.verification ) }` ]
         ] } )
     },
     'workflowBenchResumed': async () => {
@@ -739,7 +767,7 @@ const calls = {
             [ redactor.tooShort().names.join() === 'SHORT', 'redactor too short' ],
             [ redactor.hits().hits === 2, 'redactor hits' ]
         ]
-        const main = { 'file': 'x', 'text': '{"type":"compact_boundary"}\nnot json\n{"message":{"content":[{"type":"tool_use","id":"t1","input":{"prompt":"Benchmark task: k1 do"}}]},"x":"Benchmark task: k1 \\"tool_use\\""}\n{"tool_use_id":"t1","toolUseResult":{"resolvedModel":"sample-model"},"y":"resolvedModel","z":"\\"tool_use_id\\":\\"t1\\""}' }
+        const main = { 'file': 'x', 'text': '{"type":"compact_boundary"}\nnot json\n{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","input":{"prompt":"Benchmark task: k1 do"}}]},"x":"Benchmark task: k1 \\"tool_use\\""}\n{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","input":{"prompt":"Benchmark task: k1 do"}}]}}\n{"type":"api-request-blob","message":{"content":[{"type":"tool_use","id":"t1","input":{"prompt":"Benchmark task: k1 do"}}]}}\n{"tool_use_id":"t1","toolUseResult":{"resolvedModel":"sample-model"},"y":"resolvedModel","z":"\\"tool_use_id\\":\\"t1\\""}' }
         const subagents = [ { 'name': 'agent-a.jsonl', 'text': '{"message":{"content":[{"type":"text","text":"Benchmark task: k1 do"}]}}\nworkflow submit wf-1 one' }, { 'name': 'agent-b.jsonl', 'text': 'not json' }, { 'name': 'agent-c.jsonl', 'text': '{"message":{"content":7}}' } ]
         const { subagent } = Session
             .subagentFor( { subagents, 'key': 'k1', 'prefix': 'Benchmark task: ' } )
@@ -752,6 +780,8 @@ const calls = {
         const sessionRows = [
             [ subagent !== null && subagent.name === 'agent-a.jsonl', 'session subagent found' ],
             [ results.map( ( item ) => item.passed ).join() === 'true,false,true', `session checks: ${ JSON.stringify( results ) }` ],
+            [ Session.checks( { 'checks': [ 'protocol-as-expected' ], main, subagent, 'key': 'k1', 'prefix': 'Benchmark task: ', 'prompt': 'Benchmark task: k1 do', 'runId': 'wf-1', 'callId': 'one', 'expectModel': 'sample-model' } ).results[ 0 ].passed === true, 'session protocol counts each call once, assistant rows only' ],
+            [ Session.checks( { 'checks': [ 'protocol-as-expected' ], 'main': { 'file': 'x', 'text': '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","input":{"prompt":"Benchmark task: k1 do"}}]}}\n{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t2","input":{"prompt":"Benchmark task: k1 do"}}]}}' }, subagent, 'key': 'k1', 'prefix': 'Benchmark task: ', 'prompt': 'Benchmark task: k1 do', 'runId': 'wf-1', 'callId': 'one', 'expectModel': null } ).results[ 0 ].passed === false, 'session protocol two launches' ],
             [ missing.every( ( item ) => item.passed === false ), 'session checks without subagent' ],
             [ session.main.compactions === 1 && session.subagents[ 1 ].firstUserMessage === '' && session.subagents[ 2 ].firstUserMessage === '', 'session view' ],
             [ Session.firstMessage( { 'text': '{"message":null}' } ).message === null, 'session first message null' ],

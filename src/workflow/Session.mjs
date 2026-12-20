@@ -77,16 +77,18 @@ class Session {
 
     static #protocol( { main, key, prefix, expectModel } ) {
         const wanted = `${ prefix }${ key }`
-        const calls = main.text
+        const found = main.text
             .split( '\n' )
             .filter( ( line ) => line.includes( wanted ) && line.includes( '"tool_use"' ) )
             .flatMap( ( line ) => {
                 const { value } = Session
                     .#parse( { line } )
-                const content = value !== null && value[ 'message' ] !== undefined && value[ 'message' ] !== null && Array.isArray( value[ 'message' ][ 'content' ] ) ? value[ 'message' ][ 'content' ] : []
+                const content = value !== null && value[ 'type' ] === 'assistant' && value[ 'message' ] !== undefined && value[ 'message' ] !== null && Array.isArray( value[ 'message' ][ 'content' ] ) ? value[ 'message' ][ 'content' ] : []
                 return content
                     .filter( ( part ) => part !== null && typeof part === 'object' && part[ 'type' ] === 'tool_use' && part[ 'input' ] !== undefined && part[ 'input' ] !== null && typeof part[ 'input' ][ 'prompt' ] === 'string' && part[ 'input' ][ 'prompt' ].startsWith( wanted ) )
             } )
+        const calls = found
+            .filter( ( part, index ) => found.findIndex( ( other ) => other[ 'id' ] === part[ 'id' ] ) === index )
         if( calls.length !== 1 ) { return { 'passed': false, 'detail': `${ calls.length } agent call(s) with this task found, expected 1` } }
         if( expectModel === null ) { return { 'passed': true, 'detail': null } }
         const toolUseId = calls[ 0 ][ 'id' ]

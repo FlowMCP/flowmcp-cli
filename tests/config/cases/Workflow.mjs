@@ -14,6 +14,7 @@ const cases = {
         { 'id': 'workflow-ask-answered', 'kind': 'direct', 'call': 'workflowAskAnswered', 'expect': { 'status': true, 'codes': [] }, 'cost': quick },
         { 'id': 'workflow-ask-cancelled-and-resumed', 'kind': 'direct', 'call': 'workflowAskCancelledAndResumed', 'expect': { 'status': true, 'codes': [] }, 'cost': quick },
         { 'id': 'workflow-bench-verified', 'kind': 'direct', 'call': 'workflowBenchVerified', 'expect': { 'status': true, 'codes': [] }, 'cost': quick },
+        { 'id': 'workflow-bench-late-row', 'kind': 'direct', 'call': 'workflowBenchLateRow', 'expect': { 'status': true, 'codes': [] }, 'cost': quick },
         { 'id': 'workflow-bench-resumed', 'kind': 'direct', 'call': 'workflowBenchResumed', 'expect': { 'status': true, 'codes': [] }, 'cost': quick },
         { 'id': 'workflow-login-stored', 'kind': 'direct', 'call': 'workflowLoginStored', 'expect': { 'status': true, 'codes': [] }, 'cost': quick },
         { 'id': 'workflow-login-refused', 'kind': 'direct', 'call': 'workflowLoginRefused', 'expect': { 'status': true, 'codes': [] }, 'cost': quick },

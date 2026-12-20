@@ -298,8 +298,11 @@ class Engine {
         const verification = this.#state[ 'verification' ]
         const { status, reason, session } = this
             .#sessionView()
+        const { records } = this
+            .#recheck( { verification } )
+        verification[ 'steps' ] = records
         const stepReasons = Object
-            .entries( verification[ 'steps' ] )
+            .entries( records )
             .flatMap( ( [ stepId, record ] ) => record[ 'results' ]
                 .filter( ( result ) => result[ 'passed' ] === false )
                 .map( ( result ) => `${ stepId }${ result[ 'callId' ] === null ? '' : `/${ result[ 'callId' ] }` }: ${ result[ 'check' ] } ${ result[ 'detail' ] }` ) )
@@ -309,6 +312,34 @@ class Engine {
             .map( ( change ) => `session changed to ${ change[ 'sessionId' ] } with --force` )
         const reasons = sessionReasons.concat( stepReasons, changes )
         return { 'passed': reasons.length === 0 && session !== null, reasons }
+    }
+
+
+    #recheck( { verification } ) {
+        const { status, main, subagents } = this.#environmentManager
+            .sessionFiles( { 'folder': verification[ 'sessionFolder' ], 'sessionId': verification[ 'sessionId' ] } )
+        if( status === false ) { return { 'records': verification[ 'steps' ] } }
+        const tasks = this.#state[ 'tasks' ]
+        const prefix = workflowConfig[ 'taskPrefix' ]
+        const runId = this.#state[ 'runId' ]
+        const pairs = Object
+            .entries( verification[ 'steps' ] )
+            .map( ( [ stepId, record ] ) => {
+                const results = record[ 'results' ]
+                    .map( ( result ) => {
+                        const callId = result[ 'callId' ]
+                        if( callId === null || !Object.hasOwn( tasks, callId ) ) { return result }
+                        const task = tasks[ callId ]
+                        const expectModel = task[ 'expect' ] !== null && typeof task[ 'expect' ] === 'object' && Object.hasOwn( task[ 'expect' ], 'model' ) ? task[ 'expect' ][ 'model' ] : null
+                        const { subagent } = Session
+                            .subagentFor( { subagents, 'key': task[ 'key' ], prefix } )
+                        const { results: fresh } = Session
+                            .checks( { 'checks': [ result[ 'check' ] ], main, subagent, 'key': task[ 'key' ], prefix, 'prompt': task[ 'prompt' ], runId, callId, expectModel } )
+                        return Object.assign( { callId }, fresh[ 0 ] )
+                    } )
+                return [ stepId, Object.assign( {}, record, { results } ) ]
+            } )
+        return { 'records': Object.fromEntries( pairs ) }
     }
 
 
