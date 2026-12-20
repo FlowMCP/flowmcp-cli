@@ -23,6 +23,36 @@ const withCode = ( { code, entry } ) => {
 }
 
 
+const entryFor = ( { code, values } ) => {
+    const { entry } = errorManager
+        .entry( { code, values } )
+    return { entry }
+}
+
+
+const messageFor = ( { key, values } ) => {
+    const { text } = errorManager
+        .message( { key, values } )
+    return { text }
+}
+
+
+const filledFor = ( { template, values, label } ) => {
+    const { text } = errorManager
+        .fill( { template, values, label } )
+    return { text }
+}
+
+
+const messageRun = ( { key, values } ) => {
+    const run = () => {
+        return errorManager
+            .message( { key, values } )
+    }
+    return { run }
+}
+
+
 const calls = {
     'errorManagerValid': () => {
         return createWith( { 'codes': errorCodes, 'textTable': texts } )
@@ -31,52 +61,39 @@ const calls = {
         return createWith( { 'codes': {}, 'textTable': texts } )
     },
     'errorManagerUnknownCode': () => {
-        const { entry } = errorManager
-            .entry( { 'code': 'NOPE-001', 'values': {} } )
+        const { entry } = entryFor( { 'code': 'NOPE-001', 'values': {} } )
         return fromEntry( { entry } )
     },
     'errorManagerPlaceholderMissing': () => {
-        const { entry } = errorManager
-            .entry( { 'code': 'ENV-002', 'values': {} } )
+        const { entry } = entryFor( { 'code': 'ENV-002', 'values': {} } )
         return fromEntry( { entry } )
     },
     'errorManagerValueSurplus': () => {
-        const { entry } = errorManager
-            .entry( { 'code': 'ENV-002', 'values': { 'key': 'x', 'typo': 1 } } )
+        const { entry } = entryFor( { 'code': 'ENV-002', 'values': { 'key': 'x', 'typo': 1 } } )
         return fromEntry( { entry } )
     },
     'errorManagerEntryValid': () => {
-        const { entry } = errorManager
-            .entry( { 'code': 'ENV-002', 'values': { 'key': 'x' } } )
+        const { entry } = entryFor( { 'code': 'ENV-002', 'values': { 'key': 'x' } } )
         return fromEntry( { entry } )
     },
     'errorManagerTemplateMissing': () => {
-        const { text } = errorManager
-            .fill( { 'template': null, 'values': {}, 'label': 'cache.missing' } )
+        const { text } = filledFor( { 'template': null, 'values': {}, 'label': 'cache.missing' } )
         return fromText( { text } )
     },
     'errorManagerMessagePlaceholderMissing': () => {
-        const { text } = errorManager
-            .message( { 'key': 'cache.cleared', 'values': {} } )
+        const { text } = messageFor( { 'key': 'cache.cleared', 'values': {} } )
         return fromText( { text } )
     },
     'errorManagerMessageValueSurplus': () => {
-        const { text } = errorManager
-            .message( { 'key': 'cache.clearedAll', 'values': { 'typo': 1 } } )
+        const { text } = messageFor( { 'key': 'cache.clearedAll', 'values': { 'typo': 1 } } )
         return fromText( { text } )
     },
     'errorManagerMessageValid': () => {
-        const run = () => {
-            return errorManager
-                .message( { 'key': 'cache.cleared', 'values': { 'namespace': 'demo' } } )
-        }
+        const { run } = messageRun( { 'key': 'cache.cleared', 'values': { 'namespace': 'demo' } } )
         return caught( { run } )
     },
     'errorManagerMessageUnknownKey': () => {
-        const run = () => {
-            return errorManager
-                .message( { 'key': 'cache.nothing', 'values': {} } )
-        }
+        const { run } = messageRun( { 'key': 'cache.nothing', 'values': {} } )
         return caught( { run } )
     },
     'errorManagerCodeBadFormat': () => {
