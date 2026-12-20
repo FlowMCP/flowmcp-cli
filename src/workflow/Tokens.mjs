@@ -72,6 +72,32 @@ class Tokens {
     }
 
 
+    static storedNamesOf( { environmentManager } ) {
+        const { tokens } = Tokens
+            .create( { environmentManager, 'now': () => new Date() } )
+        if( tokens === null ) { return { 'names': [] } }
+        return tokens
+            .storedNames()
+    }
+
+
+    storedNames() {
+        const { logins } = this
+            .logins()
+        if( logins.length === 0 ) { return { 'names': [] } }
+        const { status, store } = this
+            .openStore( { 'create': false } )
+        if( status === false ) { return { 'names': [] } }
+        const { infos } = store
+            .list()
+        store.close()
+        const names = infos
+            .map( ( info ) => info[ 'name' ] )
+            .filter( ( name ) => this.loginFor( { name } ).login !== null )
+        return { names }
+    }
+
+
     async serverParams( { required, refresh } ) {
         const provided = required
             .filter( ( name ) => this.loginFor( { name } ).login !== null )

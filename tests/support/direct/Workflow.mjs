@@ -469,6 +469,7 @@ const calls = {
         const noStore = await run( [ 'workflow', 'start', 'login:sample' ] )
         const statusBefore = await run( [ 'workflow', 'store', 'status' ] )
         const created = await run( [ 'workflow', 'store', 'create' ] )
+        const listedBefore = await run( [ 'list' ] )
         const again = await run( [ 'workflow', 'store', 'create' ] )
         const unknownLogin = await run( [ 'workflow', 'start', 'login:nobody' ] )
         const sessionLogin = await run( [ 'workflow', 'start', 'login:sample', '--session', sessionId ] )
@@ -480,6 +481,11 @@ const calls = {
         } } )
         const listed = await run( [ 'workflow', 'store', 'status' ] )
         const called = await run( [ 'call', 'authdemo/tool/whoami' ] )
+        const listedAfter = await bootIn( { home, 'cwd': join( home, 'work' ) } ).run( [ 'list' ] )
+        const found = await bootIn( { home, 'cwd': join( home, 'work' ) } ).run( [ 'search', 'whoami' ] )
+        const doctor = await bootIn( { home, 'cwd': join( home, 'work' ) } ).run( [ 'doctor' ] )
+        const keyCheck = doctor.checks.find( ( check ) => check.check === 'key-coverage' )
+        const whoami = ( answer ) => answer.tools.find( ( tool ) => tool.name === 'whoami_authdemo' )
         const used = await run( [ 'workflow', 'start', 'sample-tokens', '--foreground' ] )
         const files = readdirSync( runsFolder( { home } ), { 'recursive': true } )
             .filter( ( name ) => name.endsWith( '.json' ) || name.endsWith( '.log' ) )
@@ -500,6 +506,8 @@ const calls = {
             [ done.status === true && done.state === 'completed', `login: ${ JSON.stringify( done ) }` ],
             [ listed.status === true && listed.tokens.length === 1 && listed.tokens[ 0 ].name === 'SAMPLE_ACCESS_TOKEN' && JSON.stringify( listed ).includes( accessToken ) === false, `store status: ${ JSON.stringify( listed.tokens ) }` ],
             [ called.status === true && JSON.stringify( called ).includes( 'sample-account' ), `call with stored token: ${ JSON.stringify( called ) }` ],
+            [ JSON.stringify( keyCheck ).includes( 'SAMPLE_ACCESS_TOKEN' ) === false, `doctor counts the stored token: ${ JSON.stringify( keyCheck ) }` ],
+            [ whoami( listedBefore ).disabled === true && whoami( listedAfter ).disabled !== true && whoami( found ).disabled !== true, `stored token counts in list and search: ${ JSON.stringify( [ whoami( listedBefore ), whoami( listedAfter ), whoami( found ) ] ) }` ],
             [ used.status === true && used.output.calls.me.status === true, `token used: ${ JSON.stringify( used ) }` ],
             [ grants.some( ( item ) => item.grant === 'refresh_token' ) && grants[ 0 ].secret === 'sample-client-secret-0001', `grants: ${ JSON.stringify( grants.map( ( item ) => item.grant ) ) }` ],
             [ files.includes( accessToken ) === false && files.includes( 'sample-client-secret-0001' ) === false, 'run files carry no secret' ],

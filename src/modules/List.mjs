@@ -2,17 +2,20 @@ import { CatalogIndex, FlowMCP } from 'flowmcp'
 
 import { Schemas } from '../helpers/Schemas.mjs'
 import { Tools } from '../helpers/Tools.mjs'
+import { Tokens } from '../workflow/Tokens.mjs'
 
 
 class List {
     #environmentManager
     #errorManager
     #schemas
+    #stored
 
 
     constructor( { errorManager, environmentManager } ) {
         this.#environmentManager = environmentManager
         this.#errorManager = errorManager
+        this.#stored = null
         this.#schemas = new Schemas( { errorManager, environmentManager } )
         Object.freeze( this )
     }
@@ -52,13 +55,26 @@ class List {
     }
 
 
+    #storedNames() {
+        if( this.#stored === null ) {
+            const { names } = Tokens
+                .storedNamesOf( { 'environmentManager': this.#environmentManager } )
+            this.#stored = names
+        }
+        return { 'names': this.#stored }
+    }
+
+
     async #toolsOf( { schema } ) {
         const { main } = schema
         const routes = main[ 'tools' ] === undefined ? {} : main[ 'tools' ]
         const required = Array.isArray( main[ 'requiredServerParams' ] ) ? main[ 'requiredServerParams' ] : []
         const { status: envRead, errors: envErrors, missing: absent } = this.#environmentManager
             .serverParams( { required } )
-        const missing = envRead === true ? absent : required
+        const { names: stored } = this
+            .#storedNames()
+        const missing = ( envRead === true ? absent : required )
+            .filter( ( name ) => stored.includes( name ) === false )
         const envNotes = envRead === true ? [] : envErrors.map( ( entry ) => entry.text )
         const { sharedLists, notes: listNotes } = await this
             .#sharedListsOf( { schema } )

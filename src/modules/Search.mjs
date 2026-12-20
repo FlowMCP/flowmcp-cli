@@ -1,6 +1,7 @@
 import { Schemas } from '../helpers/Schemas.mjs'
 import { Skills } from '../helpers/Skills.mjs'
 import { Tools } from '../helpers/Tools.mjs'
+import { Tokens } from '../workflow/Tokens.mjs'
 
 
 class Search {
@@ -9,11 +10,13 @@ class Search {
     #errorManager
     #schemas
     #skills
+    #stored
 
 
     constructor( { errorManager, environmentManager } ) {
         this.#environmentManager = environmentManager
         this.#errorManager = errorManager
+        this.#stored = null
         this.#schemas = new Schemas( { errorManager, environmentManager } )
         this.#skills = new Skills( { errorManager, 'schemas': this.#schemas } )
         Object.freeze( this )
@@ -132,6 +135,16 @@ class Search {
     }
 
 
+    #storedNames() {
+        if( this.#stored === null ) {
+            const { names } = Tokens
+                .storedNamesOf( { 'environmentManager': this.#environmentManager } )
+            this.#stored = names
+        }
+        return { 'names': this.#stored }
+    }
+
+
     #present( { entry, score, schemas, detail } ) {
         const { name: cliName } = this.#environmentManager
             .cli()
@@ -145,7 +158,10 @@ class Search {
         const required = Array.isArray( main[ 'requiredServerParams' ] ) ? main[ 'requiredServerParams' ] : []
         const { status: envRead, errors: envErrors, missing: absent } = this.#environmentManager
             .serverParams( { required } )
-        const missing = envRead === true ? absent : required
+        const { names: stored } = this
+            .#storedNames()
+        const missing = ( envRead === true ? absent : required )
+            .filter( ( name ) => stored.includes( name ) === false )
         const notes = envRead === true ? [] : envErrors.map( ( entry ) => entry.text )
         const { meta } = Tools
             .meta( { main, 'routeName': entry.routeName } )

@@ -126,7 +126,7 @@ Step kinds: `toolCall`, `compute`, `user`, `gate`, `subagents`, `evaluate`. A lo
 
 **Benchmark.** A workflow with `verification: true` is bound to the Claude Code session that started it (`--session "$CLAUDE_CODE_SESSION_ID"`). The CLI reads the session files under `harnessSessionDirs` and checks that the start command, the prompt of each subagent and its submit appear there. Another session is refused (`WFL-019`); `resume --force` continues in the new session, and the run then stays without a valid verification.
 
-**Tokens.** A login stores its token in the token store, never in the `.env`. A stored token counts like a key from the `.env` for `requiredServerParams`, in `call` as in a workflow. The same name in both places fails (`TOK-001`). An expired token is renewed with its refresh token when the template allows it. Values of stored tokens are replaced by `[redacted:<NAME>]` in every answer and every run file. A workflow names the tokens it uses in `tokenAccess`; any other key is refused (`WFL-021`).
+**Tokens.** A login stores its token in the token store, never in the `.env`. A stored token counts like a key from the `.env` for `requiredServerParams`, in `call` as in a workflow; `search`, `list` and `doctor` count it as present. The same name in both places fails (`TOK-001`). An expired token is renewed with its refresh token when the template allows it. Values of stored tokens are replaced by `[redacted:<NAME>]` in every answer and every run file. A workflow names the tokens it uses in `tokenAccess`; any other key is refused (`WFL-021`).
 
 ## Configuration
 

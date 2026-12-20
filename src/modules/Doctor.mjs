@@ -1,6 +1,7 @@
 import { LibraryLoader } from 'flowmcp'
 
 import { Schemas } from '../helpers/Schemas.mjs'
+import { Tokens } from '../workflow/Tokens.mjs'
 
 
 class Doctor {
@@ -123,8 +124,12 @@ class Doctor {
             .flatMap( ( schema ) => Array.isArray( schema.main[ 'requiredServerParams' ] ) ? schema.main[ 'requiredServerParams' ] : [] )
             .filter( ( key, index, all ) => all.indexOf( key ) === index )
             .sort()
-        const { status, errors, missing } = this.#environmentManager
+        const { status, errors, missing: absent } = this.#environmentManager
             .serverParams( { required } )
+        const { names: stored } = Tokens
+            .storedNamesOf( { 'environmentManager': this.#environmentManager } )
+        const missing = absent
+            .filter( ( name ) => stored.includes( name ) === false )
         if( status === false ) {
             const items = errors
                 .map( ( entry ) => entry.text )
