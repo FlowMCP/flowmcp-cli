@@ -483,6 +483,7 @@ const calls = {
         const called = await run( [ 'call', 'authdemo/tool/whoami' ] )
         const listedAfter = await bootIn( { home, 'cwd': join( home, 'work' ) } ).run( [ 'list' ] )
         const found = await bootIn( { home, 'cwd': join( home, 'work' ) } ).run( [ 'search', 'whoami' ] )
+        const graded = await bootIn( { home, 'cwd': join( home, 'work' ) } ).run( [ 'grading', 'deterministic', 'authdemo/authdemo', '--no-save', '--with-keys', '--quiet' ] )
         const doctor = await bootIn( { home, 'cwd': join( home, 'work' ) } ).run( [ 'doctor' ] )
         const keyCheck = doctor.checks.find( ( check ) => check.check === 'key-coverage' )
         const whoami = ( answer ) => answer.tools.find( ( tool ) => tool.name === 'whoami_authdemo' )
@@ -506,6 +507,7 @@ const calls = {
             [ done.status === true && done.state === 'completed', `login: ${ JSON.stringify( done ) }` ],
             [ listed.status === true && listed.tokens.length === 1 && listed.tokens[ 0 ].name === 'SAMPLE_ACCESS_TOKEN' && JSON.stringify( listed ).includes( accessToken ) === false, `store status: ${ JSON.stringify( listed.tokens ) }` ],
             [ called.status === true && JSON.stringify( called ).includes( 'sample-account' ), `call with stored token: ${ JSON.stringify( called ) }` ],
+            [ graded.status === true && JSON.stringify( graded ).includes( 'DPT-007' ) === false &&JSON.stringify( graded ).includes( accessToken ) === false, `grading uses the stored token: ${ JSON.stringify( graded ).slice( 0, 1500 ) }` ],
             [ JSON.stringify( keyCheck ).includes( 'SAMPLE_ACCESS_TOKEN' ) === false, `doctor counts the stored token: ${ JSON.stringify( keyCheck ) }` ],
             [ whoami( listedBefore ).disabled === true && whoami( listedAfter ).disabled !== true && whoami( found ).disabled !== true, `stored token counts in list and search: ${ JSON.stringify( [ whoami( listedBefore ), whoami( listedAfter ), whoami( found ) ] ) }` ],
             [ used.status === true && used.output.calls.me.status === true, `token used: ${ JSON.stringify( used ) }` ],

@@ -167,7 +167,7 @@ class GradingDeterministic {
 
 
     async #reloadOne( { context, namespace, schema, useKeys } ) {
-        const { status: s1, errors: e1, serverParams } = context
+        const { status: s1, errors: e1, serverParams } = await context
             .serverParams( { 'main': schema.main, useKeys } )
         if( s1 === false ) { return { 'row': { 'errors': e1, 'schema': { 'ok': false, 'schema': schema.schemaName } } } }
         const { status: s2, errors: e2, pretest } = await context
@@ -205,7 +205,7 @@ class GradingDeterministic {
             .useKeys( { withKeys } )
         const { report: validate } = this.#validate
             .checkSchema( { 'main': schema.main, 'file': basename( schema.sourcePath ) } )
-        const { status: s3, errors: e3, serverParams } = context
+        const { status: s3, errors: e3, serverParams } = await context
             .serverParams( { 'main': schema.main, useKeys } )
         if( s3 === false ) { return GradingDeterministic.#failed( { 'errors': e3 } ) }
         context

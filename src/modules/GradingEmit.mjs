@@ -200,7 +200,7 @@ class GradingEmit {
                 if( done.errors.length > 0 ) { return done }
                 context
                     .report( { quiet, 'text': `[${ index + 1 }/${ liveSchemas.length }] pretest ${ schema.schemaName }` } )
-                const { status: s1, errors: e1, serverParams } = context
+                const { status: s1, errors: e1, serverParams } = await context
                     .serverParams( { 'main': schema.main, useKeys } )
                 if( s1 === false ) { return { 'errors': e1, 'pretests': done.pretests } }
                 const { status: s2, errors: e2, pretest } = await context

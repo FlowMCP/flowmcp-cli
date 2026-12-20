@@ -2,6 +2,7 @@ import { basename, join, relative, resolve } from 'node:path'
 
 import { IdResolver } from 'flowmcp'
 
+import { Tokens } from '../workflow/Tokens.mjs'
 import { Schemas } from './Schemas.mjs'
 
 
@@ -376,12 +377,26 @@ class GradingContext {
     }
 
 
-    serverParams( { main, useKeys } ) {
+    async serverParams( { main, useKeys } ) {
         if( useKeys === false ) { return { 'status': true, 'errors': [], 'serverParams': {} } }
         const required = Array.isArray( main[ 'requiredServerParams' ] ) ? main[ 'requiredServerParams' ] : []
-        const { status, errors, serverParams } = this.#environmentManager
-            .serverParams( { required } )
-        return { status, errors, serverParams }
+        const { tokens, findings } = Tokens
+            .create( { 'environmentManager': this.#environmentManager, 'now': () => new Date() } )
+        if( tokens === null ) {
+            const errors = findings
+                .map( ( finding ) => this.#errorManager.entry( finding ).entry )
+            return { 'status': false, errors, 'serverParams': {} }
+        }
+        const { names: stored } = tokens
+            .storedNames()
+        const usable = required
+            .filter( ( name ) => tokens.loginFor( { name } ).login === null || stored.includes( name ) )
+        const { status, errors, findings: found, serverParams } = await tokens
+            .serverParams( { 'required': usable, 'refresh': true } )
+        const problems = found
+            .map( ( finding ) => this.#errorManager.entry( finding ).entry )
+        if( status === false || problems.length > 0 ) { return { 'status': false, 'errors': errors.concat( problems ), 'serverParams': {} } }
+        return { 'status': true, 'errors': [], serverParams }
     }
 
 

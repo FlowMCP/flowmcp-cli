@@ -16,7 +16,8 @@ All notable changes to `flowmcp-cli` are documented here.
 - **Login and token store.** `workflow start login:<name>` runs an OAuth 2 login (template
   `oauth2`, PKCE, loopback address) and stores the token encrypted
   (`better-sqlite3-multiple-ciphers`, key from the `.env`). Stored tokens count like keys from the
-  `.env` for `requiredServerParams`, also in `call`; the same name in both places fails
+  `.env` for `requiredServerParams`, also in `call` and grading with keys, and as present in
+  `search`, `list` and `doctor`; the same name in both places fails
   (`TOK-001`). Their values are redacted in every answer and run file. The `.env` is only read.
 - New error code families `WFL`, `TOK`, `OAU`, `RED`.
 
