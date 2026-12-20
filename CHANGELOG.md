@@ -2,6 +2,15 @@
 
 All notable changes to `flowmcp-cli` are documented here.
 
+## Unreleased
+
+### Changed
+
+- **call** loads only the schemas in the provider folder named like the namespace of the tool
+  (the namespace is the suffix of the tool name or the first part of the spec id). Only when the
+  tool is not there, every schema is loaded. Loaded schemas are kept for the life of the process,
+  so a program that boots the CLI once pays the loading only on the first call.
+
 ## 5.0.0 — 2026-12-20
 
 A refactor of the whole CLI. The commands stay; how they are built and how they answer changes.

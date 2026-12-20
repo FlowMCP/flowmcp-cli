@@ -96,6 +96,24 @@ class Schemas {
         if( status === false ) { return { 'status': false, errors, 'schemas': [] } }
         const entries = sources
             .flatMap( ( source ) => source.schemas )
+        return this
+            .#loadEntries( { entries } )
+    }
+
+
+    async loadFolder( { folder } ) {
+        const { status, errors, sources } = this
+            .sources()
+        if( status === false ) { return { 'status': false, errors, 'schemas': [] } }
+        const entries = sources
+            .flatMap( ( source ) => source.schemas )
+            .filter( ( entry ) => entry.file.startsWith( `${ folder }/` ) )
+        return this
+            .#loadEntries( { entries } )
+    }
+
+
+    async #loadEntries( { entries } ) {
         const schemas = await entries
             .reduce( ( promise, entry ) => promise.then( async ( done ) => {
                 const { status: loaded, errors: loadErrors, main, handlersFn } = await this

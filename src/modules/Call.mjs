@@ -10,6 +10,7 @@ class Call {
     static #authMarkers = [ 'HTTP 401', 'HTTP 403' ]
     #environmentManager
     #errorManager
+    #folders
     #loaded
     #schemas
 
@@ -17,6 +18,7 @@ class Call {
     constructor( { errorManager, environmentManager } ) {
         this.#environmentManager = environmentManager
         this.#errorManager = errorManager
+        this.#folders = {}
         this.#loaded = null
         this.#schemas = new Schemas( { errorManager, environmentManager } )
         Object.freeze( this )
@@ -226,6 +228,10 @@ class Call {
 
 
     async #find( { name, source } ) {
+        const { status: folderStatus, errors: folderErrors, match: near } = await this
+            .#findInFolder( { name, source } )
+        if( folderStatus === false ) { return { 'status': false, 'errors': folderErrors, 'match': null } }
+        if( near !== null ) { return { 'status': true, 'errors': [], 'match': near } }
         const { status, errors, schemas } = await this
             .#loadedSchemas()
         if( status === false ) { return { 'status': false, errors, 'match': null } }
@@ -242,6 +248,30 @@ class Call {
         const { entry } = this.#errorManager
             .entry( { 'code': 'CAL-007', 'values': { 'tool': name } } )
         return { 'status': false, 'errors': [ entry ], 'match': null }
+    }
+
+
+    async #findInFolder( { name, source } ) {
+        const cut = name.lastIndexOf( '_' )
+        if( cut === -1 ) { return { 'status': true, 'errors': [], 'match': null } }
+        const folder = name.slice( cut + 1 )
+        const { status, errors, schemas } = await this
+            .#folderSchemas( { folder } )
+        if( status === false ) { return { 'status': false, errors, 'match': null } }
+        const candidates = schemas
+            .filter( ( schema ) => schema.loaded === true && ( source === null || schema.source === source ) )
+        const { match } = Call
+            .#match( { 'schemas': candidates, name } )
+        return { 'status': true, 'errors': [], match }
+    }
+
+
+    async #folderSchemas( { folder } ) {
+        if( Object.hasOwn( this.#folders, folder ) ) { return this.#folders[ folder ] }
+        const loaded = await this.#schemas
+            .loadFolder( { folder } )
+        if( loaded.status === true ) { this.#folders[ folder ] = loaded }
+        return loaded
     }
 
 

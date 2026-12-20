@@ -1,5 +1,7 @@
 const cases = {
     'call': [
+        { 'id': 'call-loads-only-its-folder', 'kind': 'direct', 'call': 'callLoadsOnlyItsFolder', 'expect': { 'status': true, 'codes': [] }, 'cost': { 'seconds': 0.5, 'cpuSeconds': 0.5, 'network': false } },
+        { 'id': 'call-finds-tool-outside-its-folder', 'kind': 'direct', 'call': 'callFindsToolOutsideItsFolder', 'expect': { 'status': true, 'codes': [] }, 'cost': { 'seconds': 0.5, 'cpuSeconds': 0.5, 'network': false } },
         { 'id': 'call-schemas-loaded-once', 'kind': 'direct', 'call': 'callSchemasLoadedOnce', 'expect': { 'status': true, 'codes': [] }, 'cost': { 'seconds': 0.5, 'cpuSeconds': 0.5, 'network': false } },
         { 'id': 'call-preload-stores', 'kind': 'command', 'home': 'basic', 'overlays': [ 'call-preload' ], 'argv': [ 'call', 'echo_cached', '{"text":"a"}' ], 'expect': { 'status': true, 'codes': [], 'fields': [ 'content', 'cache' ], 'files': { 'added': [ '.flowmcp/cache/cached/echo/6193c97585a0.json' ] } }, 'cost': { 'seconds': 0.5, 'cpuSeconds': 0.5, 'network': false } },
         { 'id': 'call-preload-hit', 'kind': 'command', 'home': 'basic', 'overlays': [ 'call-preload', 'call-preload-hit' ], 'argv': [ 'call', 'echo_cached', '{"text":"a"}' ], 'expect': { 'status': true, 'codes': [], 'fields': [ 'content', 'cache' ], 'files': 'unchanged' }, 'cost': { 'seconds': 0.5, 'cpuSeconds': 0.5, 'network': false } },
