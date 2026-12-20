@@ -1,5 +1,6 @@
 const cases = {
     'call': [
+        { 'id': 'call-timeout', 'kind': 'command', 'home': 'basic', 'overlays': [ 'call-timeout' ], 'argv': [ 'call', 'stall/tool/wait', '{}' ], 'expect': { 'status': false, 'codes': [ 'CAL-010' ], 'files': 'unchanged' }, 'cost': { 'seconds': 1, 'cpuSeconds': 0.5, 'network': false } },
         { 'id': 'call-loads-only-its-folder', 'kind': 'direct', 'call': 'callLoadsOnlyItsFolder', 'expect': { 'status': true, 'codes': [] }, 'cost': { 'seconds': 0.5, 'cpuSeconds': 0.5, 'network': false } },
         { 'id': 'call-finds-tool-outside-its-folder', 'kind': 'direct', 'call': 'callFindsToolOutsideItsFolder', 'expect': { 'status': true, 'codes': [] }, 'cost': { 'seconds': 0.5, 'cpuSeconds': 0.5, 'network': false } },
         { 'id': 'call-schemas-loaded-once', 'kind': 'direct', 'call': 'callSchemasLoadedOnce', 'expect': { 'status': true, 'codes': [] }, 'cost': { 'seconds': 0.5, 'cpuSeconds': 0.5, 'network': false } },

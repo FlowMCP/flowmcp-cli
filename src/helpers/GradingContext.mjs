@@ -157,10 +157,12 @@ class GradingContext {
             .location( { 'name': 'resources', 'override': null } )
         const { dataRoot } = this
             .roots()
+        const { value: requestTimeout } = this.#environmentManager
+            .requestTimeout()
         const pretest = await this.#grading.DataPretest
             .run( {
                 namespace, 'toolName': schema.schemaName, 'main': schema.main, 'handlersFn': schema.handlersFn, resourcesFolder,
-                'schemaSnapshotPath': schema.sourcePath, serverParams, sharedLists, 'gradingDataDir': dataRoot, dryRun, force, throttleMs
+                'schemaSnapshotPath': schema.sourcePath, serverParams, sharedLists, 'gradingDataDir': dataRoot, dryRun, force, throttleMs, requestTimeout
             } )
         return { 'status': true, 'errors': [], pretest }
     }

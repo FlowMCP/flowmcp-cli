@@ -81,8 +81,10 @@ class Call {
         const { status: s5, errors: e5, handlerMap } = await this.#schemas
             .handlers( { main, 'handlersFn': match.handlersFn, 'listsFolder': match.listsFolder } )
         if( s5 === false ) { return Call.#failed( { 'errors': e5 } ) }
+        const { value: timeout } = this.#environmentManager
+            .requestTimeout()
         const fetched = await FlowMCP
-            .fetch( { main, handlerMap, 'userParams': params, serverParams, routeName } )
+            .fetch( { main, handlerMap, 'userParams': params, serverParams, routeName, timeout } )
         const messages = Array.isArray( fetched[ 'messages' ] ) ? fetched[ 'messages' ] : []
         if( fetched[ 'status' ] === false ) { return this.#fetchFailed( { messages, required, toolName: match.toolName } ) }
         const content = fetched[ 'data' ] !== undefined && fetched[ 'data' ] !== null ? fetched[ 'data' ] : fetched

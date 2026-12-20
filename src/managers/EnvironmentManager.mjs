@@ -18,18 +18,20 @@ class EnvironmentManager {
     #locations
     #paths
     #profiles
+    #requestTimeout
     #settings
     #system
     #variables
 
 
-    constructor( { envPlaceholders, errorManager, locations, paths, profiles, settings, system, variables } ) {
+    constructor( { envPlaceholders, errorManager, locations, paths, profiles, requestTimeout, settings, system, variables } ) {
         this.#envPlaceholders = Object.freeze( envPlaceholders )
         this.#cli = Object.freeze( { 'name': system.cli.name, 'version': system.cli.version } )
         this.#errorManager = errorManager
         this.#locations = Object.freeze( locations )
         this.#paths = Object.freeze( paths )
         this.#profiles = Object.freeze( profiles )
+        this.#requestTimeout = Object.freeze( requestTimeout )
         this.#settings = Object.freeze( settings )
         this.#system = Object.freeze( { 'cwd': system.cwd, 'home': system.home } )
         this.#variables = Object.freeze( variables )
@@ -57,14 +59,16 @@ class EnvironmentManager {
             .#readConfigFiles( { 'paths': firstPaths, system } )
         const { settings, findings: typeFindings } = EnvironmentManager
             .#collectSettings( { 'declared': appConfig.settings, files, 'paths': firstPaths, system } )
-        const findings = readFindings.concat( typeFindings )
+        const { findings: timeoutFindings } = EnvironmentManager
+            .#checkRequestTimeout( { 'spec': appConfig.requestTimeout, settings } )
+        const findings = readFindings.concat( typeFindings, timeoutFindings )
         if( findings.length > 0 ) {
             const { error } = errorManager.answer( { findings, 'notes': [] } )
             return { 'status': false, error, 'environmentManager': null }
         }
         const { paths } = EnvironmentManager
             .#resolveAll( { 'locations': appConfig.locations, system, variables, settings } )
-        const environmentManager = new EnvironmentManager( { 'envPlaceholders': appConfig.envPlaceholders, errorManager, 'locations': appConfig.locations, paths, 'profiles': appConfig.profiles, settings, system, variables } )
+        const environmentManager = new EnvironmentManager( { 'envPlaceholders': appConfig.envPlaceholders, errorManager, 'locations': appConfig.locations, paths, 'profiles': appConfig.profiles, 'requestTimeout': appConfig.requestTimeout, settings, system, variables } )
         return { 'status': true, 'error': null, environmentManager }
     }
 
@@ -516,6 +520,13 @@ class EnvironmentManager {
     }
 
 
+    requestTimeout() {
+        const configured = this.#settings[ this.#requestTimeout.setting ]
+        const fromSetting = configured !== null
+        return { 'value': fromSetting ? configured : this.#requestTimeout.default, 'source': fromSetting ? 'config' : 'default' }
+    }
+
+
     setting( { key } ) {
         if( Object.hasOwn( this.#settings, key ) === false ) {
             this.#errorManager.fail( { 'findings': [ { 'code': 'ENV-002', 'values': { key } } ] } )
@@ -559,7 +570,7 @@ class EnvironmentManager {
         const system = { 'cli': this.#cli, 'cwd': this.#system.cwd, 'home': this.#system.home }
         const { paths } = EnvironmentManager
             .#resolveAll( { locations, system, 'variables': this.#variables, 'settings': nextSettings } )
-        const environmentManager = new EnvironmentManager( { 'envPlaceholders': this.#envPlaceholders, 'errorManager': this.#errorManager, locations, paths, 'profiles': this.#profiles, 'settings': nextSettings, system, 'variables': this.#variables } )
+        const environmentManager = new EnvironmentManager( { 'envPlaceholders': this.#envPlaceholders, 'errorManager': this.#errorManager, locations, paths, 'profiles': this.#profiles, 'requestTimeout': this.#requestTimeout, 'settings': nextSettings, system, 'variables': this.#variables } )
         return { environmentManager }
     }
 
@@ -747,6 +758,14 @@ class EnvironmentManager {
             .filter( ( problem ) => problem !== null )
             .map( ( problem ) => ( { 'code': 'ENV-014', 'values': problem } ) )
         return { findings }
+    }
+
+
+    static #checkRequestTimeout( { spec, settings } ) {
+        const value = settings[ spec.setting ]
+        if( value === null ) { return { 'findings': [] } }
+        if( Number.isInteger( value ) && value > 0 ) { return { 'findings': [] } }
+        return { 'findings': [ { 'code': 'ENV-034', 'values': { 'key': spec.setting, value } } ] }
     }
 
 

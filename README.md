@@ -115,6 +115,8 @@ Ids: `namespace`, `namespace/schema`, `namespace/tool/name`, `namespace/selectio
 | `~/.flowmcp/resources` | Resource databases, the default of `FLOWMCP_RESOURCES`. |
 | `~/.flowmcp/grading` | The grading island, the default of `FLOWMCP_GRADING_DATA`. |
 
+Every tool call has a time limit. `requestTimeoutMs` in `~/.flowmcp/config.json` sets it in milliseconds; without it the limit is 60000 (the default lives in `src/config/app.mjs`). A value that is not a positive whole number is `ENV-034`. A tool that does not answer in time fails with `CAL-010` and the message `Timeout: no answer within <n> ms`; grading counts it as a failed test.
+
 A relative path in `schemaFolders[]` is read from `~/.flowmcp`. An entry that cannot be read is an error, never skipped. A key value that is empty or still a placeholder counts as missing.
 
 Environment variables: `FLOWMCP_RESOURCES`, `FLOWMCP_GRADING_DATA`, `FLOWMCP_GRADING_EXPORT`, `FLOWMCP_GRADING_USE_KEYS`. For a folder the order is flag, then variable, then config, then default.

@@ -26,6 +26,7 @@ const appConfig = {
         'localConfig':   { 'format': 'json', 'location': 'localConfig', 'update': true, 'backup': true, 'pattern': null, 'remove': false },
         'localEnvFile':  { 'format': 'text', 'location': 'localEnvFile', 'update': false, 'backup': false, 'pattern': null, 'remove': false }
     },
+    'requestTimeout': { 'setting': 'requestTimeoutMs', 'default': 60000 },
     'settings': {
         'allowedLibrariesPath': { 'file': 'globalConfig', 'type': 'string' },
         'defaultGroup':         { 'file': 'localConfig', 'type': 'string' },
@@ -35,6 +36,7 @@ const appConfig = {
         'gradingDataDir':       { 'file': 'globalConfig', 'type': 'string' },
         'gradingExportDir':     { 'file': 'globalConfig', 'type': 'string' },
         'groups':               { 'file': 'localConfig', 'type': 'object' },
+        'requestTimeoutMs':     { 'file': 'globalConfig', 'type': 'number' },
         'initialized':          { 'file': 'globalConfig', 'type': 'string' },
         'root':                 { 'file': 'localConfig', 'type': 'string' },
         'schemaFolders':        { 'file': 'globalConfig', 'type': 'array' },

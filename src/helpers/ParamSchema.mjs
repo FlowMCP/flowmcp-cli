@@ -1,4 +1,4 @@
-import { FlowMCP } from 'flowmcp'
+import { FlowMCP, ZodBuilder } from 'flowmcp'
 
 
 class ParamSchema {
@@ -9,9 +9,9 @@ class ParamSchema {
         const { parameters } = ParamSchema
             .#checkable( { routeParameters, sharedLists } )
         if( parameters.length === 0 ) { return { userParams, 'issues': [] } }
-        const main = { namespace, 'tools': { [ routeName ]: { 'description': routeName, parameters } } }
-        const { zod } = FlowMCP
-            .prepareServerTool( { main, 'handlerMap': {}, 'serverParams': {}, routeName } )
+        const route = { 'description': routeName, parameters }
+        const zod = ZodBuilder
+            .getZodSchema( { route } )
         const enumKeys = parameters
             .filter( ( param ) => param[ 'z' ][ 'primitive' ].startsWith( 'enum(' ) )
             .map( ( param ) => param[ 'position' ][ 'key' ] )

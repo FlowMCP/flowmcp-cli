@@ -6,6 +6,14 @@ All notable changes to `flowmcp-cli` are documented here.
 
 ### Changed
 
+- **Time limit per tool call.** `call`, `private call` and grading hand a limit to every tool call
+  (flowmcp-core 5e3fa86, flowmcp-grading 8e92cc6). `requestTimeoutMs` in the global config sets it;
+  the default is 60000 ms. An invalid value is `ENV-034`; a tool that does not answer in time
+  fails with `CAL-010` (`Timeout: no answer within <n> ms`). The CLI ends its process after the
+  answer, also when a handler that ran out of time still holds a connection open.
+- Parameter checks build their schema with `ZodBuilder` directly instead of through
+  `prepareServerTool`.
+
 - **call** loads only the schemas in the provider folder named like the namespace of the tool
   (the namespace is the suffix of the tool name or the first part of the spec id). Only when the
   tool is not there, every schema is loaded. Loaded schemas are kept for the life of the process,

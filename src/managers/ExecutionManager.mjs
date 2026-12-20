@@ -56,9 +56,10 @@ class ExecutionManager {
 
     static writeOutput( { output } ) {
         const { stdout, stderr, exitCode } = output
-        process.stdout.write( stdout )
-        process.stderr.write( stderr )
         process.exitCode = exitCode
+        const leave = () => process.exit( exitCode )
+        const afterStdout = () => process.stderr.write( stderr, leave )
+        process.stdout.write( stdout, afterStdout )
         return { 'status': true, 'error': null }
     }
 

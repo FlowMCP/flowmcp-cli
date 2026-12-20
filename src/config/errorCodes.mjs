@@ -119,6 +119,7 @@ const errorCodes = {
     'ENV-029': { 'action': null, 'detail': " '{file}': {reason}", 'message': 'file could not be rewritten', 'severity': 'ERROR' },
     'ENV-030': { 'action': 'origin must be global, inline or project; name a plain file name', 'detail': " origin '{origin}', name '{name}'", 'message': 'resource place is not valid', 'severity': 'ERROR' },
     'ENV-033': { 'action': null, 'detail': " '{file}': {reason}", 'message': 'folder could not be created', 'severity': 'ERROR' },
+    'ENV-034': { 'action': 'Set it to a positive whole number of milliseconds, or remove it to use the default', 'detail': " '{key}': {value}", 'message': 'time limit per tool call is not valid', 'severity': 'ERROR' },
     'ENV-099': { 'action': null, 'detail': ' {reason}', 'message': 'unexpected failure in the environment manager', 'severity': 'ERROR' },
     'ERR-000': { 'action': null, 'detail': null, 'message': 'error codes of the ErrorManager missing', 'severity': 'ERROR' },
     'ERR-001': { 'action': null, 'detail': " '{code}'", 'message': 'unknown error code', 'severity': 'ERROR' },

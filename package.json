@@ -28,8 +28,8 @@
   },
   "dependencies": {
     "better-sqlite3": "^12.6.2",
-    "flowmcp": "github:FlowMCP/flowmcp-core#c3120f01ed5c98b240346097ec797af53f44a229",
-    "flowmcp-grading": "github:FlowMCP/flowmcp-grading#4f1fda02f0d230447b74a959275b345cd7becbf6"
+    "flowmcp": "github:FlowMCP/flowmcp-core#5e3fa860dc31b7cfa519e2be762b2b09ea9a59f2",
+    "flowmcp-grading": "github:FlowMCP/flowmcp-grading#8e92cc699e7c39897f0cf56200c6ad45de2969d3"
   },
   "overrides": {
     "glob": "^14.0.7",

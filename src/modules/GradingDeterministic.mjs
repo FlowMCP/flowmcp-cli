@@ -295,9 +295,11 @@ class GradingDeterministic {
         const { status: listed, errors: listErrors, sharedLists } = await this.#schemas
             .sharedLists( { 'main': schema.main, 'listsFolder': schema.listsFolder } )
         if( listed === false ) { return { 'status': false, 'errors': listErrors, 'results': [] } }
+        const { value: requestTimeout } = this.#environmentManager
+            .requestTimeout()
         try {
             const typedRun = await grading.DataPretest
-                .runTypedTests( { 'main': schema.main, 'schemaSource': schema.sourcePath, handlerMap, resourceHandlerMap, libraries, serverParams, sharedLists, 'fullOutput': false } )
+                .runTypedTests( { 'main': schema.main, 'schemaSource': schema.sourcePath, handlerMap, resourceHandlerMap, libraries, serverParams, sharedLists, 'fullOutput': false, requestTimeout } )
             return { 'status': true, 'errors': [], 'results': Array.isArray( typedRun[ 'results' ] ) ? typedRun[ 'results' ] : [] }
         } catch( error ) {
             const { entry } = this.#errorManager

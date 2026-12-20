@@ -46,9 +46,11 @@ class PrivateSchema {
         const { userParams: params, issues } = ParamSchema
             .apply( { 'namespace': main[ 'namespace' ], 'routeName': match.routeName, 'routeParameters': main[ 'tools' ][ match.routeName ][ 'parameters' ], 'sharedLists': loaded[ 'sharedLists' ], userParams } )
         if( issues.length > 0 ) { return this.#fail( { 'code': 'PRV-011', 'values': { 'tool': toolName, 'issues': issues.join( '; ' ) } } ) }
+        const { value: timeout } = this.#environmentManager
+            .requestTimeout()
         try {
             const struct = await FlowMCP
-                .fetch( { main, handlerMap, 'userParams': params, serverParams, 'routeName': match.routeName } )
+                .fetch( { main, handlerMap, 'userParams': params, serverParams, 'routeName': match.routeName, timeout } )
             const messages = Array.isArray( struct[ 'messages' ] ) ? struct[ 'messages' ] : []
             if( struct[ 'status' ] === false ) { return this.#fail( { 'code': 'PRV-009', 'values': { 'tool': match.wireName, 'reason': messages.length > 0 ? messages.join( '; ' ) : 'API call failed' } } ) }
             return { 'result': { 'content': struct[ 'data' ], messages, 'status': true, 'toolName': match.wireName } }
