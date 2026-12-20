@@ -1,0 +1,781 @@
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { join } from 'node:path'
+
+import { appConfig } from '../../../src/config/app.mjs'
+import { oauthConfig } from '../../../src/config/oauth.mjs'
+import { workflowConfig } from '../../../src/config/workflow.mjs'
+import { boot } from '../../../src/boot.mjs'
+import { EnvironmentManager } from '../../../src/managers/EnvironmentManager.mjs'
+import { Answer } from '../../../src/workflow/Answer.mjs'
+import { Definition } from '../../../src/workflow/Definition.mjs'
+import { Detach } from '../../../src/workflow/Detach.mjs'
+import { Engine } from '../../../src/workflow/Engine.mjs'
+import { Experimental } from '../../../src/workflow/Experimental.mjs'
+import { OAuth } from '../../../src/workflow/OAuth.mjs'
+import { Redactor } from '../../../src/workflow/Redactor.mjs'
+import { References } from '../../../src/workflow/References.mjs'
+import { RunStore } from '../../../src/workflow/RunStore.mjs'
+import { Session } from '../../../src/workflow/Session.mjs'
+import { Tokens } from '../../../src/workflow/Tokens.mjs'
+import { buildHome } from '../homes.mjs'
+import { createErrorManager } from './shared.mjs'
+
+
+const cli = { 'name': 'flowmcp', 'version': '0.0.0-test' }
+const enabled = [ 'workflow-enabled' ]
+const withSession = [ 'workflow-enabled', 'workflow-session' ]
+const sessionId = 'sample-session-0001'
+const accessToken = 'sample-access-token-0001'
+
+
+const codes = ( result ) => ( Array.isArray( result.errors ) ? result.errors : [] )
+    .map( ( entry ) => entry.code )
+    .join( ',' )
+
+
+const verdict = ( { checks } ) => {
+    const failed = checks
+        .filter( ( [ ok ] ) => ok !== true )
+        .map( ( [ , label ] ) => label )
+    return { 'result': { 'status': failed.length === 0, 'messages': failed } }
+}
+
+
+const editConfig = ( { home, edit } ) => {
+    const file = join( home, '.flowmcp', 'config.json' )
+    const config = JSON.parse( readFileSync( file, 'utf8' ) )
+    edit( { config } )
+    writeFileSync( file, JSON.stringify( config, null, 4 ) )
+    return { 'edited': true }
+}
+
+
+const bootIn = ( { home, cwd } ) => {
+    const lines = []
+    const silent = () => ( { 'status': true, 'error': null } )
+    const collect = ( { text } ) => {
+        lines.push( text )
+        return { 'status': true, 'error': null }
+    }
+    const unchanged = ( { environmentManager } ) => ( { environmentManager } )
+    const { executionManager } = boot( { 'system': { cli, cwd, home, 'variables': {} }, 'cliName': 'flowmcp', 'wrapEnvironment': unchanged, 'progress': silent, 'lines': collect } )
+    const run = async ( argv ) => {
+        const { result } = await executionManager
+            .answer( { argv } )
+        return result
+    }
+    return { run, lines }
+}
+
+
+const open = ( { overlays, edit } ) => {
+    const { home, cwd } = buildHome( { 'name': 'basic', overlays } )
+    if( edit !== null ) { editConfig( { home, edit } ) }
+    const { run, lines } = bootIn( { home, cwd } )
+    return { home, cwd, run, lines }
+}
+
+
+const pause = ( ms ) => new Promise( ( resolvePause ) => setTimeout( resolvePause, ms ) )
+
+
+const pollUntil = async ( { check, ms } ) => {
+    const deadline = Date.now() + ms
+    const attempt = async () => {
+        const value = await check()
+        if( value !== null ) { return value }
+        if( Date.now() > deadline ) { return null }
+        await pause( 10 )
+        return attempt()
+    }
+    return attempt()
+}
+
+
+const runsFolder = ( { home } ) => join( home, '.flowmcp', 'experimental', 'runs' )
+
+
+const stateOf = ( { home, runId } ) => {
+    try {
+        return JSON.parse( readFileSync( join( runsFolder( { home } ), runId, 'state.json' ), 'utf8' ) )
+    } catch {
+        return null
+    }
+}
+
+
+const runNumber = async ( { home, number } ) => pollUntil( {
+    'check': () => {
+        const folder = runsFolder( { home } )
+        const runs = existsSync( folder ) ? readdirSync( folder ).sort() : []
+        return runs.length >= number ? runs[ number - 1 ] : null
+    },
+    'ms': 3000
+} )
+
+
+const openActions = async ( { home, runId, kind, count } ) => pollUntil( {
+    'check': () => {
+        const state = stateOf( { home, runId } )
+        if( state === null ) { return null }
+        const found = state[ 'openActions' ]
+            .filter( ( action ) => action[ 'kind' ] === kind )
+        return found.length >= count ? found : null
+    },
+    'ms': 3000
+} )
+
+
+const writeSubagent = ( { home, prompt, callId, runId, folder } ) => {
+    const base = join( home, '.flowmcp', 'sessions', 'sample-project' )
+    const subFolder = join( base, folder, 'subagents' )
+    mkdirSync( subFolder, { 'recursive': true } )
+    const first = JSON.stringify( { 'type': 'user', 'message': { 'role': 'user', 'content': prompt } } )
+    const submit = JSON.stringify( { 'type': 'assistant', 'command': `flowmcp workflow submit ${ runId } ${ callId }` } )
+    writeFileSync( join( subFolder, `agent-${ runId }-${ callId }.jsonl` ), `${ first }\n${ submit }\n` )
+    const call = JSON.stringify( { 'type': 'assistant', 'message': { 'role': 'assistant', 'content': [ { 'type': 'tool_use', 'id': `toolu_${ runId }_${ callId }`, 'name': 'Task', 'input': { prompt } } ] } } )
+    appendFileSync( join( base, `${ folder }.jsonl` ), `${ call }\n` )
+    return { 'written': true }
+}
+
+
+const answerTasks = async ( { home, run, runId, session, folder } ) => {
+    const answered = await [ 'one', 'two' ]
+        .reduce( async ( previous, callId ) => {
+            const done = await previous
+            const task = await run( [ 'workflow', 'task', runId, callId, '--session', session, '--json' ] )
+            writeSubagent( { home, 'prompt': task.prompt, callId, runId, folder } )
+            const submitted = await run( [ 'workflow', 'submit', runId, callId, '{"colour":"blue"}', '--session', session ] )
+            return done.concat( [ submitted ] )
+        }, Promise.resolve( [] ) )
+    return answered
+}
+
+
+const provider = ( { mode } ) => new Promise( ( resolveProvider ) => {
+    const grants = []
+    const answers = {
+        'ok': [ 200, { 'access_token': accessToken, 'refresh_token': 'sample-refresh-token-0001', 'token_type': 'Bearer', 'expires_in': 1, 'scope': 'read' } ],
+        'refused': [ 400, { 'error': 'invalid_grant' } ],
+        'other': [ 200, { 'access_token': 'sample-other-token-0001', 'token_type': 'Bearer' } ]
+    }
+    const server = createServer( ( request, response ) => {
+        const chunks = []
+        request.on( 'data', ( chunk ) => chunks.push( chunk ) )
+        request.on( 'end', () => {
+            const form = new URLSearchParams( Buffer.concat( chunks ).toString( 'utf8' ) )
+            grants.push( { 'grant': form.get( 'grant_type' ), 'authorization': request.headers[ 'authorization' ] === undefined ? null : request.headers[ 'authorization' ], 'secret': form.get( 'client_secret' ) } )
+            const [ statusCode, payload ] = answers[ mode.value ]
+            response.writeHead( statusCode, { 'content-type': 'application/json' } )
+            response.end( JSON.stringify( payload ) )
+        } )
+    } )
+    server.listen( 0, '127.0.0.1', () => resolveProvider( { server, 'port': server.address().port, grants } ) )
+} )
+
+
+const pointLogin = ( { port, extra } ) => ( { config } ) => {
+    const params = config[ 'experimental' ][ 'oauth' ][ 'logins' ][ 'sample' ][ 'params' ]
+    Object.assign( params, { 'tokenUrl': `http://127.0.0.1:${ port }/token` }, extra )
+}
+
+
+const loginRun = async ( { home, run, number, callback } ) => {
+    const started = run( [ 'workflow', 'start', 'login:sample', '--foreground' ] )
+    const runId = await runNumber( { home, number } )
+    const [ action ] = await openActions( { home, runId, 'kind': 'login', 'count': 1 } )
+    const url = new URL( action[ 'details' ][ 'url' ] )
+    const redirect = url.searchParams.get( 'redirect_uri' )
+    const state = url.searchParams.get( 'state' )
+    const extra = await callback( { redirect, state, runId, 'port': action[ 'details' ][ 'port' ] } )
+    const done = await started
+    return { done, runId, url, extra }
+}
+
+
+const engineHome = ( { overlays } ) => {
+    const { home, cwd } = buildHome( { 'name': 'basic', overlays } )
+    const { errorManager } = createErrorManager()
+    const { environmentManager } = EnvironmentManager
+        .create( { appConfig, errorManager, 'system': { cli, cwd, home, 'variables': {} } } )
+    return { home, errorManager, environmentManager }
+}
+
+
+const header = ( { name, verification, limits } ) => ( {
+    'format': 'flowmcp-workflow', 'formatVersion': '0.2.0-experimental', name, 'version': '0.1.0',
+    'description': 'Engine sample', 'type': verification ? 'benchmark' : 'workflow', verification,
+    'tokenAccess': [], 'harness': verification ? { 'name': 'claude-code' } : 'any', 'resumable': true, limits
+} )
+
+
+const step = ( fields ) => Object.assign( { 'progress': 'lines', 'resumable': true, 'verification': { 'checks': [] } }, fields )
+
+
+const runEngine = async ( { definition, input, overlays, prepare, fromIndex, verification } ) => {
+    const { home, errorManager, environmentManager } = engineHome( { overlays } )
+    const runId = 'wf-20261201-001'
+    const clock = { 'ms': Date.parse( '2026-12-01T10:00:00.000Z' ) }
+    const now = () => new Date( clock.ms )
+    const sleep = async () => {
+        clock.ms = clock.ms + 60000
+        await new Promise( ( resolveTick ) => setImmediate( resolveTick ) )
+    }
+    const { redactor } = Redactor
+        .create( { 'secrets': [], 'minLength': 8, 'replacement': '[redacted:{name}]' } )
+    const { store } = RunStore
+        .open( { environmentManager, redactor, runId } )
+    const { tokens } = Tokens
+        .create( { environmentManager, now } )
+    const state = {
+        runId, 'workflow': { 'ref': definition[ 'header' ][ 'name' ], 'name': definition[ 'header' ][ 'name' ], 'version': '0.1.0', 'type': definition[ 'header' ][ 'type' ], 'source': 'file', 'sha256': null },
+        'status': 'starting', 'createdAt': now().toISOString(), 'heartbeatAt': now().toISOString(), 'finishedAt': null, 'pid': null, input,
+        'verification': Object.assign( { 'required': false, 'sessionId': null, 'harness': null, 'sessionFolder': null, 'atStart': null, 'valid': null, 'atEnd': null, 'steps': {}, 'sessionChanges': [] }, verification ),
+        'serverParams': { 'checkedAt': null, 'frozenAt': null, 'values': [] },
+        'steps': definition[ 'steps' ].map( ( item ) => ( { 'id': item[ 'id' ], 'kind': item[ 'kind' ], 'status': 'pending', 'startedAt': null, 'finishedAt': null, 'cache': null, 'error': null } ) ),
+        'openActions': [], 'actionCount': 0, 'tasks': {}, 'costUsd': 0, 'result': null, 'failure': null, 'resumes': [], 'redactions': { 'hits': 0, 'names': [] }, 'notes': []
+    }
+    prepare( { store, state } )
+    const { engine } = Engine
+        .create( { environmentManager, errorManager, definition, store, redactor, tokens, state, 'frozen': {}, now, sleep } )
+    const { status } = await engine
+        .run( { fromIndex, 'pid': 1 } )
+    const failure = state[ 'failure' ] === null ? '' : state[ 'failure' ][ 'code' ]
+    return { status, failure, state, home }
+}
+
+
+const nothing = () => ( { 'prepared': true } )
+
+
+const engineCase = async ( { label, steps, verification, limits, input, prepare, fromIndex, expect, overlays } ) => {
+    const definition = { 'header': header( { 'name': 'engine-sample', verification, limits } ), 'input': [], steps, 'result': null }
+    const verified = verification ? { 'required': true, sessionId, 'harness': 'claude-code', 'sessionFolder': 'sessions', 'valid': true } : {}
+    const { status, failure, state } = await runEngine( { definition, input, 'overlays': overlays === undefined ? enabled : overlays, 'prepare': prepare === undefined ? nothing : prepare, 'fromIndex': fromIndex === undefined ? 0 : fromIndex, 'verification': verified } )
+    const { ok, detail } = expect( { status, failure, state } )
+    return [ ok, `${ label }: ${ status } ${ failure } ${ detail === undefined ? '' : detail }` ]
+}
+
+
+const definitionCase = ( { label, workflow, source, code } ) => {
+    const { findings } = Definition
+        .check( { workflow, 'source': source === undefined ? 'file' : source, workflowConfig } )
+    const found = findings
+        .map( ( finding ) => finding.code )
+    return [ code === null ? found.length === 0 : found.includes( code ), `${ label }: expected ${ code }, found ${ found.join( ',' ) } ${ JSON.stringify( findings.map( ( finding ) => finding.values ) ) }` ]
+}
+
+
+const validWorkflow = () => ( {
+    'header': header( { 'name': 'rule-sample', 'verification': false, 'limits': { 'runMinutes': 5 } } ),
+    'input': [ { 'key': 'text', 'type': 'string', 'required': true, 'description': 'Text' } ],
+    'steps': [
+        step( { 'id': 'call', 'kind': 'toolCall', 'calls': [ { 'id': 'first', 'tool': 'demo/tool/echo', 'params': {} } ], 'onError': 'fail' } ),
+        step( { 'id': 'value', 'kind': 'compute', 'handler': async () => ( {} ) } ),
+        step( { 'id': 'ask', 'kind': 'user', 'question': 'Go?', 'options': [ 'yes', 'no' ], 'timeoutMinutes': 1 } ),
+        step( { 'id': 'check', 'kind': 'gate', 'require': [ { 'check': 'money', 'maxUsd': 1 } ], 'onFail': 'stop-with-code' } )
+    ],
+    'result': { 'step': 'value' }
+} )
+
+
+const benchWorkflow = () => ( {
+    'header': header( { 'name': 'bench-rule', 'verification': true, 'limits': { 'runMinutes': 5, 'maxParallelSubagents': 2 } } ),
+    'input': [],
+    'steps': [
+        step( { 'id': 'ask', 'kind': 'subagents', 'verification': { 'checks': [ 'prompt-as-declared' ] }, 'task': { 'template': 'Say it.', 'answer': { 'type': 'object', 'properties': { 'word': { 'type': 'string' } }, 'required': [ 'word' ] }, 'compareField': 'word' }, 'calls': [ { 'id': 'one', 'params': {}, 'expect': {}, 'timeoutMinutes': 1 } ] } ),
+        step( { 'id': 'judge', 'kind': 'evaluate', 'verification': { 'checks': [ 'custom' ] }, 'reads': [ 'session:main' ], 'handler': async () => ( { 'passed': true } ), 'output': { 'type': 'object', 'properties': { 'passed': { 'type': 'boolean' } }, 'required': [ 'passed' ] } } ),
+        step( { 'id': 'final', 'kind': 'gate', 'require': [ { 'check': 'evaluate', 'step': 'judge' } ], 'onFail': 'stop-with-code' } )
+    ],
+    'result': { 'step': 'ask' }
+} )
+
+
+const changed = ( { base, change } ) => {
+    const workflow = base()
+    change( { workflow } )
+    return workflow
+}
+
+
+const loginEntry = ( params ) => ( {
+    'template': 'oauth2',
+    'params': Object.assign( { 'provides': 'SAMPLE_ACCESS_TOKEN', 'authorizeUrl': 'https://example.org/authorize', 'tokenUrl': 'https://example.org/token', 'clientId': 'sample-client-id', 'clientAuth': 'none', 'scopes': [ 'read' ], 'probe': 'authdemo/tool/whoami' }, params )
+} )
+
+
+const templateCase = ( { label, entry, code } ) => {
+    const { findings } = Definition
+        .fromTemplate( { 'loginName': 'sample', entry, oauthConfig, workflowConfig } )
+    const found = findings
+        .map( ( finding ) => finding.code )
+    return [ code === null ? found.length === 0 : found.includes( code ), `${ label }: expected ${ code }, found ${ found.join( ',' ) }` ]
+}
+
+
+const calls = {
+    'workflowAskAnswered': async () => {
+        const { home, run, lines } = open( { 'overlays': enabled, 'edit': null } )
+        const started = run( [ 'workflow', 'start', 'sample-ask', '--foreground' ] )
+        const runId = await runNumber( { home, 'number': 1 } )
+        const [ action ] = await openActions( { home, runId, 'kind': 'ask-user', 'count': 1 } )
+        const watched = await run( [ 'workflow', 'watch', runId, '--next' ] )
+        const wrong = await run( [ 'workflow', 'submit', runId, action[ 'id' ], '"maybe"' ] )
+        const unknown = await run( [ 'workflow', 'submit', runId, 'a-09', '"yes"' ] )
+        const noTask = await run( [ 'workflow', 'task', runId, 'nothing' ] )
+        const sessionGiven = await run( [ 'workflow', 'submit', runId, action[ 'id' ], '"yes"', '--session', sessionId ] )
+        const notReady = await run( [ 'workflow', 'result', runId ] )
+        const busy = await run( [ 'workflow', 'resume', runId, '--from', 'next' ] )
+        const given = await run( [ 'workflow', 'submit', runId, action[ 'id' ], '"yes"' ] )
+        const done = await started
+        const cached = await run( [ 'workflow', 'cache', runId, 'ask' ] )
+        const missing = await run( [ 'workflow', 'cache', runId, 'nope' ] )
+        const listed = await run( [ 'workflow', 'status' ] )
+        const shown = await run( [ 'workflow', 'status', runId ] )
+        const after = await run( [ 'workflow', 'watch', runId ] )
+        const again = await run( [ 'workflow', 'resume', runId, '--from', 'next' ] )
+        const cancelDone = await run( [ 'workflow', 'cancel', runId ] )
+        const unknownRun = await run( [ 'workflow', 'status', 'wf-20261201-999' ] )
+        return verdict( { 'checks': [
+            [ watched.status === true && watched.lines[ 0 ] === `ACTION ${ action[ 'id' ] } ask-user ask`, `watch --next: ${ JSON.stringify( watched.lines ) }` ],
+            [ lines.includes( `ACTION ${ action[ 'id' ] } ask-user ask` ), `lines channel: ${ JSON.stringify( lines ) }` ],
+            [ codes( wrong ) === 'WFL-016', `wrong option: ${ codes( wrong ) }` ],
+            [ codes( unknown ) === 'WFL-015', `unknown id: ${ codes( unknown ) }` ],
+            [ codes( noTask ) === 'WFL-015', `no task: ${ codes( noTask ) }` ],
+            [ codes( sessionGiven ) === 'WFL-012', `session on unverified: ${ codes( sessionGiven ) }` ],
+            [ codes( notReady ) === 'WFL-033', `result early: ${ codes( notReady ) }` ],
+            [ codes( busy ) === 'WFL-018', `resume while running: ${ codes( busy ) }` ],
+            [ given.status === true, `submit: ${ codes( given ) }` ],
+            [ done.status === true && done.output.answer === 'yes', `run: ${ JSON.stringify( done ) }` ],
+            [ cached.status === true && cached.output.answer === 'yes', `cache: ${ codes( cached ) }` ],
+            [ codes( missing ) === 'WFL-032', `cache missing: ${ codes( missing ) }` ],
+            [ listed.status === true && listed.runs.length === 1 && listed.runs[ 0 ].state === 'completed', `status list: ${ JSON.stringify( listed.runs ) }` ],
+            [ shown.state === 'completed' && shown.resultReady === true && shown.verification === null, `status one: ${ shown.state }` ],
+            [ after.lines[ 0 ] === `DONE ${ runId }`, `watch after: ${ JSON.stringify( after.lines ) }` ],
+            [ codes( again ) === 'WFL-034', `resume completed: ${ codes( again ) }` ],
+            [ codes( cancelDone ) === 'WFL-034', `cancel completed: ${ codes( cancelDone ) }` ],
+            [ codes( unknownRun ) === 'WFL-013', `unknown run: ${ codes( unknownRun ) }` ]
+        ] } )
+    },
+    'workflowAskCancelledAndResumed': async () => {
+        const { home, run } = open( { 'overlays': enabled, 'edit': null } )
+        const started = run( [ 'workflow', 'start', 'sample-ask', '--foreground' ] )
+        const runId = await runNumber( { home, 'number': 1 } )
+        await openActions( { home, runId, 'kind': 'ask-user', 'count': 1 } )
+        const cancelled = await run( [ 'workflow', 'cancel', runId ] )
+        const stopped = await started
+        const shown = await run( [ 'workflow', 'status', runId ] )
+        const result = await run( [ 'workflow', 'result', runId ] )
+        const tooFar = await run( [ 'workflow', 'resume', runId, '--from', '3' ] )
+        const gap = await run( [ 'workflow', 'resume', runId, '--from', '2' ] )
+        const session = await run( [ 'workflow', 'resume', runId, '--from', '1', '--session', sessionId ] )
+        const resumed = run( [ 'workflow', 'resume', runId, '--from', '1', '--foreground' ] )
+        const [ action ] = await openActions( { home, runId, 'kind': 'ask-user', 'count': 1 } )
+        const given = await run( [ 'workflow', 'submit', runId, action[ 'id' ], '"no"' ] )
+        const done = await resumed
+        const log = readFileSync( join( runsFolder( { home } ), runId, 'progress.log' ), 'utf8' )
+        return verdict( { 'checks': [
+            [ cancelled.status === true && cancelled.requested === true, `cancel: ${ JSON.stringify( cancelled ) }` ],
+            [ codes( stopped ) === 'WFL-026', `stopped: ${ codes( stopped ) }` ],
+            [ shown.state === 'cancelled', `status: ${ shown.state }` ],
+            [ codes( result ) === 'WFL-026', `result: ${ codes( result ) }` ],
+            [ codes( tooFar ) === 'WFL-014', `from 3: ${ codes( tooFar ) }` ],
+            [ codes( gap ) === 'WFL-014', `from 2: ${ codes( gap ) }` ],
+            [ codes( session ) === 'WFL-012', `session: ${ codes( session ) }` ],
+            [ action[ 'id' ] === 'a-02' && given.status === true, `second action: ${ action[ 'id' ] }` ],
+            [ done.status === true && done.output.answer === 'no', `resumed: ${ JSON.stringify( done ) }` ],
+            [ log.includes( 'resume requested at step 1' ) && log.includes( 'resumed at step 1' ), 'log lines of the resume' ]
+        ] } )
+    },
+    'workflowBenchVerified': async () => {
+        const { home, run } = open( { 'overlays': withSession, 'edit': null } )
+        const input = '{"item":"sky"}'
+        const noSession = await run( [ 'workflow', 'start', 'sample-bench', '--input', input ] )
+        const wrongInput = await run( [ 'workflow', 'start', 'sample-bench', '--input', '{"colour":"x"}', '--session', sessionId ] )
+        const notObject = await run( [ 'workflow', 'start', 'sample-bench', '--input', '[1]', '--session', sessionId ] )
+        const started = run( [ 'workflow', 'start', 'sample-bench', '--input', input, '--session', sessionId, '--foreground' ] )
+        const runId = await runNumber( { home, 'number': 1 } )
+        await openActions( { home, runId, 'kind': 'spawn-agent', 'count': 2 } )
+        const taskNoSession = await run( [ 'workflow', 'task', runId, 'one' ] )
+        const taskOther = await run( [ 'workflow', 'task', runId, 'one', '--session', 'other-session-0001' ] )
+        const badAnswer = await run( [ 'workflow', 'submit', runId, 'one', '{"shade":"x"}', '--session', sessionId ] )
+        const submitted = await answerTasks( { home, run, runId, 'session': sessionId, 'folder': sessionId } )
+        const done = await started
+        const shown = await run( [ 'workflow', 'status', runId ] )
+        const result = await run( [ 'workflow', 'result', runId ] )
+        return verdict( { 'checks': [
+            [ codes( noSession ) === 'WFL-011', `no session: ${ codes( noSession ) }` ],
+            [ codes( wrongInput ) === 'WFL-010', `wrong input: ${ codes( wrongInput ) }` ],
+            [ codes( notObject ) === 'WFL-010', `input not an object: ${ codes( notObject ) }` ],
+            [ codes( taskNoSession ) === 'WFL-011', `task without session: ${ codes( taskNoSession ) }` ],
+            [ codes( taskOther ) === 'WFL-019', `task other session: ${ codes( taskOther ) }` ],
+            [ codes( badAnswer ) === 'WFL-016', `bad answer: ${ codes( badAnswer ) }` ],
+            [ submitted.every( ( item ) => item !== null && item.status === true && item.checks.every( ( check ) => check.passed === true ) ), `submits: ${ JSON.stringify( submitted ) }` ],
+            [ done.status === true && done.output.agreed === true && done.output.majority === 'blue', `run: ${ JSON.stringify( done ) }` ],
+            [ shown.verification !== null && shown.verification.valid === true && shown.verification.atEnd !== null && shown.verification.atEnd.status === 'passed', `verification: ${ JSON.stringify( shown.verification ) }` ],
+            [ result.status === true && result.verification.valid === true, `result: ${ JSON.stringify( result ) }` ]
+        ] } )
+    },
+    'workflowBenchResumed': async () => {
+        const { home, run } = open( { 'overlays': withSession, 'edit': null } )
+        const input = '{"item":"sea"}'
+        const first = run( [ 'workflow', 'start', 'sample-bench', '--input', input, '--session', sessionId, '--foreground' ] )
+        const runId = await runNumber( { home, 'number': 1 } )
+        await openActions( { home, runId, 'kind': 'spawn-agent', 'count': 2 } )
+        await run( [ 'workflow', 'cancel', runId ] )
+        const stopped = await first
+        const unseen = await run( [ 'workflow', 'resume', runId, '--from', '1', '--session', sessionId ] )
+        const noSession = await run( [ 'workflow', 'resume', runId, '--from', '1' ] )
+        appendFileSync( join( home, '.flowmcp', 'sessions', 'sample-project', `${ sessionId }.jsonl` ), `${ JSON.stringify( { 'type': 'assistant', 'command': `flowmcp workflow resume ${ runId } --from 1 --session "$CLAUDE_CODE_SESSION_ID"` } ) }\n` )
+        const resumed = run( [ 'workflow', 'resume', runId, '--from', '1', '--session', sessionId, '--foreground' ] )
+        await pollUntil( { 'check': () => {
+            const state = stateOf( { home, runId } )
+            return state !== null && state[ 'openActions' ].filter( ( action ) => action[ 'kind' ] === 'spawn-agent' && action[ 'id' ] > 'a-02' ).length === 2 ? true : null
+        }, 'ms': 3000 } )
+        await answerTasks( { home, run, runId, 'session': sessionId, 'folder': sessionId } )
+        const done = await resumed
+        const second = run( [ 'workflow', 'start', 'sample-bench', '--input', input, '--session', sessionId, '--foreground' ] )
+        const otherRun = await runNumber( { home, 'number': 2 } )
+        await openActions( { home, 'runId': otherRun, 'kind': 'spawn-agent', 'count': 2 } )
+        await run( [ 'workflow', 'cancel', otherRun ] )
+        await second
+        const other = 'other-session-0001'
+        const refused = await run( [ 'workflow', 'resume', otherRun, '--from', '1', '--session', other ] )
+        const forced = run( [ 'workflow', 'resume', otherRun, '--from', '1', '--session', other, '--force', '--foreground' ] )
+        await pollUntil( { 'check': () => {
+            const state = stateOf( { home, 'runId': otherRun } )
+            return state !== null && state[ 'status' ] === 'waiting' && state[ 'openActions' ].length === 2 && state[ 'verification' ][ 'sessionId' ] === other ? true : null
+        }, 'ms': 3000 } )
+        const forcedSubmits = await [ 'one', 'two' ]
+            .reduce( async ( previous, callId ) => ( await previous ).concat( [ await run( [ 'workflow', 'submit', otherRun, callId, '{"colour":"red"}', '--session', other ] ) ] ), Promise.resolve( [] ) )
+        const forcedDone = await forced
+        const forcedState = stateOf( { home, 'runId': otherRun } )
+        return verdict( { 'checks': [
+            [ codes( stopped ) === 'WFL-026', `stopped: ${ codes( stopped ) }` ],
+            [ codes( unseen ) === 'WFL-035', `resume not in session: ${ codes( unseen ) }` ],
+            [ codes( noSession ) === 'WFL-011', `resume without session: ${ codes( noSession ) }` ],
+            [ done.status === true && done.verification.valid === true, `resumed: ${ JSON.stringify( done ) }` ],
+            [ codes( refused ) === 'WFL-019', `other session: ${ codes( refused ) }` ],
+            [ forcedSubmits.every( ( item ) => item.status === true && item.messages.length > 0 ), `forced submits: ${ JSON.stringify( forcedSubmits ) }` ],
+            [ codes( forcedDone ) === 'WFL-028', `forced run: ${ codes( forcedDone ) }` ],
+            [ forcedState[ 'verification' ][ 'valid' ] === false && forcedState[ 'verification' ][ 'sessionChanges' ].length === 1, `forced verification: ${ JSON.stringify( forcedState[ 'verification' ][ 'sessionChanges' ] ) }` ]
+        ] } )
+    },
+    'workflowLoginStored': async () => {
+        const mode = { 'value': 'ok' }
+        const { server, port, grants } = await provider( { mode } )
+        const { home, run } = open( { 'overlays': enabled, 'edit': pointLogin( { port, 'extra': {} } ) } )
+        const noStore = await run( [ 'workflow', 'start', 'login:sample' ] )
+        const statusBefore = await run( [ 'workflow', 'store', 'status' ] )
+        const created = await run( [ 'workflow', 'store', 'create' ] )
+        const again = await run( [ 'workflow', 'store', 'create' ] )
+        const unknownLogin = await run( [ 'workflow', 'start', 'login:nobody' ] )
+        const sessionLogin = await run( [ 'workflow', 'start', 'login:sample', '--session', sessionId ] )
+        const { done, extra } = await loginRun( { home, run, 'number': 1, 'callback': async ( { redirect, state, port: loopback } ) => {
+            const wrongRoute = await fetch( `http://127.0.0.1:${ loopback }/other` )
+            const wrongState = await fetch( `${ redirect }?code=sample-code&state=wrong` )
+            const right = await fetch( `${ redirect }?code=sample-code&state=${ state }` )
+            return { 'statuses': [ wrongRoute.status, wrongState.status, right.status ] }
+        } } )
+        const listed = await run( [ 'workflow', 'store', 'status' ] )
+        const called = await run( [ 'call', 'authdemo/tool/whoami' ] )
+        const used = await run( [ 'workflow', 'start', 'sample-tokens', '--foreground' ] )
+        const files = readdirSync( runsFolder( { home } ), { 'recursive': true } )
+            .filter( ( name ) => name.endsWith( '.json' ) || name.endsWith( '.log' ) )
+            .map( ( name ) => readFileSync( join( runsFolder( { home } ), name ), 'utf8' ) )
+            .join( '\n' )
+        const workflows = await run( [ 'workflow', 'list' ] )
+        mode.value = 'refused'
+        const renewFails = await run( [ 'workflow', 'start', 'sample-tokens' ] )
+        server.close()
+        return verdict( { 'checks': [
+            [ codes( noStore ) === 'ENV-035', `no store: ${ codes( noStore ) }` ],
+            [ codes( statusBefore ) === 'ENV-035', `status before: ${ codes( statusBefore ) }` ],
+            [ created.status === true, `create: ${ codes( created ) }` ],
+            [ codes( again ) === 'ENV-036', `create again: ${ codes( again ) }` ],
+            [ codes( unknownLogin ) === 'OAU-012', `unknown login: ${ codes( unknownLogin ) }` ],
+            [ codes( sessionLogin ) === 'WFL-012', `login with session: ${ codes( sessionLogin ) }` ],
+            [ JSON.stringify( extra.statuses ) === '[404,400,200]', `callback answers: ${ JSON.stringify( extra.statuses ) }` ],
+            [ done.status === true && done.state === 'completed', `login: ${ JSON.stringify( done ) }` ],
+            [ listed.status === true && listed.tokens.length === 1 && listed.tokens[ 0 ].name === 'SAMPLE_ACCESS_TOKEN' && JSON.stringify( listed ).includes( accessToken ) === false, `store status: ${ JSON.stringify( listed.tokens ) }` ],
+            [ called.status === true && JSON.stringify( called ).includes( 'sample-account' ), `call with stored token: ${ JSON.stringify( called ) }` ],
+            [ used.status === true && used.output.calls.me.status === true, `token used: ${ JSON.stringify( used ) }` ],
+            [ grants.some( ( item ) => item.grant === 'refresh_token' ) && grants[ 0 ].secret === 'sample-client-secret-0001', `grants: ${ JSON.stringify( grants.map( ( item ) => item.grant ) ) }` ],
+            [ files.includes( accessToken ) === false && files.includes( 'sample-client-secret-0001' ) === false, 'run files carry no secret' ],
+            [ workflows.logins.length === 1 && workflows.logins[ 0 ].ref === 'login:sample', `list: ${ JSON.stringify( workflows.logins ) }` ],
+            [ codes( renewFails ) === 'TOK-007', `renew refused: ${ codes( renewFails ) }` ]
+        ] } )
+    },
+    'workflowLoginRefused': async () => {
+        const mode = { 'value': 'ok' }
+        const { server, port } = await provider( { mode } )
+        const { home, run } = open( { 'overlays': enabled, 'edit': pointLogin( { port, 'extra': { 'clientAuth': 'basic' } } ) } )
+        await run( [ 'workflow', 'store', 'create' ] )
+        const denied = await loginRun( { home, run, 'number': 1, 'callback': async ( { redirect, state } ) => fetch( `${ redirect }?error=access_denied&state=${ state }` ) } )
+        mode.value = 'refused'
+        const exchange = await loginRun( { home, run, 'number': 2, 'callback': async ( { redirect, state } ) => fetch( `${ redirect }?code=sample-code&state=${ state }` ) } )
+        mode.value = 'other'
+        const probe = await loginRun( { home, run, 'number': 3, 'callback': async ( { redirect, state } ) => fetch( `${ redirect }?code=sample-code&state=${ state }` ) } )
+        const cancelled = await loginRun( { home, run, 'number': 4, 'callback': async ( { runId } ) => run( [ 'workflow', 'cancel', runId ] ) } )
+        server.close()
+        return verdict( { 'checks': [
+            [ codes( denied.done ) === 'OAU-007', `denied: ${ codes( denied.done ) }` ],
+            [ denied.url.searchParams.get( 'code_challenge_method' ) === 'S256', 'pkce in the address' ],
+            [ codes( exchange.done ) === 'OAU-008', `exchange: ${ codes( exchange.done ) }` ],
+            [ codes( probe.done ) === 'OAU-009', `probe: ${ codes( probe.done ) }` ],
+            [ codes( cancelled.done ) === 'WFL-026', `cancelled: ${ codes( cancelled.done ) }` ]
+        ] } )
+    },
+    'workflowTokenRules': async () => {
+        const plain = open( { 'overlays': enabled, 'edit': ( { config } ) => { delete config[ 'experimental' ][ 'tokenStore' ] } } )
+        const noStoreConfig = await plain.run( [ 'workflow', 'store', 'status' ] )
+        const noKey = open( { 'overlays': enabled, 'edit': ( { config } ) => { config[ 'experimental' ][ 'tokenStore' ][ 'keySource' ] = 'env:SAMPLE_NOT_SET' } } )
+        const keyMissing = await noKey.run( [ 'workflow', 'store', 'create' ] )
+        const secretGone = open( { 'overlays': enabled, 'edit': ( { config } ) => { config[ 'experimental' ][ 'oauth' ][ 'logins' ][ 'sample' ][ 'params' ][ 'clientSecret' ] = '{{env:SAMPLE_GONE_SECRET}}' } } )
+        await secretGone.run( [ 'workflow', 'store', 'create' ] )
+        const clientSecret = await secretGone.run( [ 'workflow', 'start', 'login:sample' ] )
+        const badTemplate = open( { 'overlays': enabled, 'edit': ( { config } ) => { config[ 'experimental' ][ 'oauth' ][ 'logins' ][ 'sample' ][ 'template' ] = 'atproto' } } )
+        const template = await badTemplate.run( [ 'workflow', 'start', 'login:sample' ] )
+        const stored = open( { 'overlays': enabled, 'edit': null } )
+        await stored.run( [ 'workflow', 'store', 'create' ] )
+        const notStored = await stored.run( [ 'workflow', 'start', 'sample-tokens' ] )
+        const callNotStored = await stored.run( [ 'call', 'authdemo/tool/whoami' ] )
+        const broken = open( { 'overlays': enabled, 'edit': ( { config } ) => { config[ 'experimental' ][ 'version' ] = 'sample' } } )
+        const callBroken = await broken.run( [ 'call', 'demo/tool/echo', '{"text":"x"}' ] )
+        const undeclared = await stored.run( [ 'workflow', 'start', 'sample-undeclared', '--foreground' ] )
+        const envFile = join( stored.home, '.flowmcp', '.env' )
+        appendFileSync( envFile, `SAMPLE_ACCESS_TOKEN=${ accessToken }\n` )
+        const doubled = await bootIn( { 'home': stored.home, 'cwd': stored.cwd } ).run( [ 'workflow', 'start', 'sample-tokens' ] )
+        writeFileSync( envFile, 'DEMO_KEY=sample-value\nFLOWMCP_DB_KEY=another-store-key-0002\n' )
+        const wrongKey = await bootIn( { 'home': stored.home, 'cwd': stored.cwd } ).run( [ 'workflow', 'store', 'status' ] )
+        return verdict( { 'checks': [
+            [ codes( noStoreConfig ) === 'TOK-003', `no tokenStore: ${ codes( noStoreConfig ) }` ],
+            [ codes( keyMissing ) === 'TOK-006', `key missing: ${ codes( keyMissing ) }` ],
+            [ codes( clientSecret ) === 'OAU-010', `client secret: ${ JSON.stringify( clientSecret.errors ) }` ],
+            [ codes( template ) === 'OAU-001', `template: ${ codes( template ) }` ],
+            [ codes( notStored ) === 'TOK-004', `not stored: ${ codes( notStored ) }` ],
+            [ codes( callNotStored ) === 'TOK-004', `call not stored: ${ codes( callNotStored ) }` ],
+            [ codes( callBroken ) === 'WFL-002', `call with a broken experimental block: ${ codes( callBroken ) }` ],
+            [ codes( undeclared ) === 'WFL-020' && JSON.stringify( undeclared ).includes( 'WFL-021' ), `undeclared: ${ codes( undeclared ) }` ],
+            [ codes( doubled ) === 'TOK-001', `doubled: ${ codes( doubled ) }` ],
+            [ codes( wrongKey ) === 'ENV-037', `wrong key: ${ codes( wrongKey ) }` ]
+        ] } )
+    },
+    'workflowTokenExpired': async () => {
+        const mode = { 'value': 'ok' }
+        const { server, port } = await provider( { mode } )
+        const { home, run } = open( { 'overlays': enabled, 'edit': pointLogin( { port, 'extra': { 'refresh': false } } ) } )
+        await run( [ 'workflow', 'store', 'create' ] )
+        const { done } = await loginRun( { home, run, 'number': 1, 'callback': async ( { redirect, state } ) => fetch( `${ redirect }?code=sample-code&state=${ state }` ) } )
+        const expired = await run( [ 'workflow', 'start', 'sample-tokens' ] )
+        const listed = await run( [ 'workflow', 'store', 'status' ] )
+        server.close()
+        return verdict( { 'checks': [
+            [ done.status === true, `login: ${ codes( done ) }` ],
+            [ codes( expired ) === 'TOK-005', `expired: ${ codes( expired ) }` ],
+            [ listed.tokens[ 0 ].hasRefresh === true, `listed: ${ JSON.stringify( listed.tokens ) }` ]
+        ] } )
+    },
+    'workflowDetached': async () => {
+        const { home, run } = open( { 'overlays': enabled, 'edit': null } )
+        const started = await run( [ 'workflow', 'start', 'sample-flow', '--input', '{"text":"detached"}' ] )
+        const finished = await pollUntil( { 'check': () => {
+            const state = stateOf( { home, 'runId': started.runId } )
+            return state !== null && state[ 'status' ] === 'completed' ? state : null
+        }, 'ms': 5000 } )
+        const watched = await run( [ 'workflow', 'watch', started.runId ] )
+        const detached = Detach
+            .start( { 'args': [], 'cwd': 7, home } )
+        return verdict( { 'checks': [
+            [ started.status === true && started.state === 'started' && Number.isInteger( started.pid ), `start: ${ JSON.stringify( started ) }` ],
+            [ finished !== null, 'the engine process finished the run' ],
+            [ watched.lines[ 0 ] === `DONE ${ started.runId }`, `watch: ${ JSON.stringify( watched.lines ) }` ],
+            [ detached.status === false && typeof detached.reason === 'string', `detach failure: ${ JSON.stringify( detached ) }` ]
+        ] } )
+    },
+    'workflowEngineSteps': async () => {
+        const answered = ( answers ) => ( { store } ) => {
+            Object
+                .entries( answers )
+                .forEach( ( [ name, content ] ) => store.writeInbox( { name, content } ) )
+            return { 'prepared': true }
+        }
+        const failureIs = ( code ) => ( { failure } ) => ( { 'ok': failure === code } )
+        const rows = await [
+            { 'label': 'user timeout', 'steps': [ step( { 'id': 'ask', 'kind': 'user', 'question': 'Go?', 'options': [ 'yes', 'no' ], 'timeoutMinutes': 1 } ) ], 'limits': { 'runMinutes': 30 }, 'expect': failureIs( 'WFL-024' ) },
+            { 'label': 'run overrun', 'steps': [ step( { 'id': 'ask', 'kind': 'user', 'question': 'Go?', 'options': [ 'yes', 'no' ], 'timeoutMinutes': 5 } ) ], 'limits': { 'runMinutes': 1 }, 'expect': failureIs( 'WFL-025' ) },
+            { 'label': 'question reference', 'steps': [ step( { 'id': 'ask', 'kind': 'user', 'question': 'Go {{input:nope}}?', 'options': [ 'yes', 'no' ], 'timeoutMinutes': 5 } ) ], 'limits': { 'runMinutes': 5 }, 'expect': failureIs( 'WFL-022' ) },
+            { 'label': 'compute throws', 'steps': [ step( { 'id': 'value', 'kind': 'compute', 'handler': async () => { throw new Error( 'sample failure' ) } } ) ], 'limits': { 'runMinutes': 5 }, 'expect': failureIs( 'WFL-027' ) },
+            { 'label': 'compute without value', 'steps': [ step( { 'id': 'value', 'kind': 'compute', 'handler': async () => undefined } ) ], 'limits': { 'runMinutes': 5 }, 'expect': failureIs( 'WFL-027' ) },
+            { 'label': 'tool reference', 'steps': [ step( { 'id': 'call', 'kind': 'toolCall', 'calls': [ { 'id': 'first', 'tool': 'demo/tool/echo', 'params': { 'text': '{{input:nope}}' } } ], 'onError': 'fail' } ) ], 'limits': { 'runMinutes': 5 }, 'expect': failureIs( 'WFL-022' ) },
+            { 'label': 'tool error continues, money gate stops', 'steps': [
+                step( { 'id': 'call', 'kind': 'toolCall', 'calls': [ { 'id': 'first', 'tool': 'demo/tool/nope', 'params': {}, 'costUsdMax': 2 } ], 'onError': 'continue' } ),
+                step( { 'id': 'check', 'kind': 'gate', 'require': [ { 'check': 'money', 'maxUsd': 1 }, { 'check': 'present', 'values': [ '{{cache:call:calls.first.content}}' ] } ], 'onFail': 'stop-with-code' } )
+            ], 'limits': { 'runMinutes': 5 }, 'expect': ( { failure, state } ) => ( { 'ok': failure === 'WFL-023' && state[ 'costUsd' ] === 2, 'detail': state[ 'costUsd' ] } ) },
+            { 'label': 'subagent late', 'steps': [ step( { 'id': 'ask', 'kind': 'subagents', 'task': { 'template': 'Say it.', 'answer': { 'type': 'object', 'properties': {}, 'required': [] } }, 'calls': [ { 'id': 'one', 'params': {}, 'expect': {}, 'timeoutMinutes': 1 } ] } ) ], 'limits': { 'runMinutes': 30 }, 'expect': failureIs( 'WFL-024' ) },
+            { 'label': 'subagent template reference', 'steps': [ step( { 'id': 'ask', 'kind': 'subagents', 'task': { 'template': 'Say {{input:nope}}.', 'answer': { 'type': 'object', 'properties': {}, 'required': [] } }, 'calls': [ { 'id': 'one', 'params': {}, 'expect': {}, 'timeoutMinutes': 1 } ] } ) ], 'limits': { 'runMinutes': 30 }, 'expect': failureIs( 'WFL-022' ) },
+            { 'label': 'subagents disagree', 'steps': [ step( { 'id': 'ask', 'kind': 'subagents', 'task': { 'template': 'Say it.', 'answer': { 'type': 'object', 'properties': { 'word': { 'type': 'string' } }, 'required': [] }, 'compareField': 'word' }, 'calls': [ { 'id': 'one', 'params': {}, 'expect': {}, 'timeoutMinutes': 5 }, { 'id': 'two', 'params': {}, 'expect': {}, 'timeoutMinutes': 5 } ] } ) ], 'limits': { 'runMinutes': 30, 'maxParallelSubagents': 1 }, 'prepare': answered( { 'a-01': { 'answer': { 'word': 'a' }, 'checks': [] }, 'a-02': { 'answer': { 'word': 'b' }, 'checks': [] } } ), 'expect': ( { status, state } ) => ( { 'ok': status === 'completed' && state[ 'result' ][ 'output' ][ 'agreed' ] === false && state[ 'result' ][ 'output' ][ 'majority' ] === null } ) },
+            { 'label': 'cancel before a step', 'steps': [ step( { 'id': 'value', 'kind': 'compute', 'handler': async () => ( { 'x': 1 } ) } ) ], 'limits': { 'runMinutes': 5 }, 'prepare': answered( { 'cancel-0': { 'requestedAt': 'now' } } ), 'expect': ( { status, failure } ) => ( { 'ok': status === 'cancelled' && failure === 'WFL-026' } ) },
+            { 'label': 'when without value skips', 'steps': [ step( { 'id': 'value', 'kind': 'compute', 'when': { 'value': '{{input:nope}}', 'equals': 'x' }, 'handler': async () => ( { 'x': 1 } ) } ), step( { 'id': 'quiet', 'kind': 'compute', 'progress': 'silent', 'handler': async () => ( { 'y': 2 } ) } ) ], 'limits': { 'runMinutes': 5 }, 'expect': ( { status, state } ) => ( { 'ok': status === 'completed' && state[ 'steps' ][ 0 ][ 'status' ] === 'skipped' && state[ 'result' ][ 'output' ][ 'y' ] === 2 } ) },
+            { 'label': 'resume reads the cache', 'steps': [ step( { 'id': 'first', 'kind': 'compute', 'handler': async () => ( { 'n': 0 } ) } ), step( { 'id': 'second', 'kind': 'compute', 'handler': async ( { cache } ) => ( { 'n': cache.first.n + 1 } ) } ) ], 'limits': { 'runMinutes': 5 }, 'fromIndex': 1, 'prepare': ( { store, state } ) => {
+                store.writeStep( { 'position': 1, 'stepId': 'first', 'content': { 'stepId': 'first', 'kind': 'compute', 'output': { 'n': 41 }, 'finishedAt': 'then' } } )
+                Object.assign( state[ 'steps' ][ 0 ], { 'status': 'completed', 'cache': 'steps/01-first.json' } )
+                return { 'prepared': true }
+            }, 'expect': ( { status, state } ) => ( { 'ok': status === 'completed' && state[ 'result' ][ 'output' ][ 'n' ] === 42 } ) },
+            { 'label': 'evaluate without session', 'verification': true, 'steps': [ step( { 'id': 'judge', 'kind': 'evaluate', 'reads': [ 'session:main' ], 'handler': async () => ( { 'passed': true } ), 'output': { 'type': 'object', 'properties': { 'passed': { 'type': 'boolean' } }, 'required': [ 'passed' ] } } ) ], 'limits': { 'runMinutes': 5 }, 'expect': failureIs( 'WFL-028' ) },
+            { 'label': 'evaluate wrong output', 'verification': true, 'overlays': withSession, 'steps': [ step( { 'id': 'judge', 'kind': 'evaluate', 'reads': [ 'session:subagents' ], 'handler': async () => ( { 'passed': 'yes' } ), 'output': { 'type': 'object', 'properties': { 'passed': { 'type': 'boolean' } }, 'required': [ 'passed' ] } } ) ], 'limits': { 'runMinutes': 5 }, 'expect': failureIs( 'WFL-028' ) },
+            { 'label': 'evaluate not passed', 'verification': true, 'overlays': withSession, 'steps': [ step( { 'id': 'judge', 'kind': 'evaluate', 'reads': [ 'session:main' ], 'handler': async () => ( { 'passed': false } ), 'output': { 'type': 'object', 'properties': { 'passed': { 'type': 'boolean' } }, 'required': [ 'passed' ] } } ) ], 'limits': { 'runMinutes': 5 }, 'expect': ( { status, state } ) => ( { 'ok': status === 'completed' && state[ 'verification' ][ 'valid' ] === false, 'detail': JSON.stringify( state[ 'verification' ][ 'atEnd' ] ) } ) }
+        ]
+            .reduce( async ( previous, row ) => {
+                const done = await previous
+                const checked = await engineCase( { 'label': row.label, 'steps': row.steps, 'verification': row.verification === true, 'limits': row.limits, 'input': {}, 'prepare': row.prepare, 'fromIndex': row.fromIndex, 'expect': row.expect, 'overlays': row.overlays } )
+                return done.concat( [ checked ] )
+            }, Promise.resolve( [] ) )
+        return verdict( { 'checks': rows } )
+    },
+    'workflowDefinitionRules': async () => {
+        const rows = [
+            definitionCase( { 'label': 'valid', 'workflow': validWorkflow(), 'code': null } ),
+            definitionCase( { 'label': 'valid bench', 'workflow': benchWorkflow(), 'code': null } ),
+            definitionCase( { 'label': 'not an object', 'workflow': null, 'code': 'WFL-005' } ),
+            definitionCase( { 'label': 'unknown top key', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'extra' ] = 1 } } ), 'code': 'WFL-005' } ),
+            definitionCase( { 'label': 'unknown header key', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'header' ][ 'extra' ] = 1 } } ), 'code': 'WFL-005' } ),
+            definitionCase( { 'label': 'header values', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => Object.assign( workflow[ 'header' ], { 'format': 'x', 'formatVersion': 'x', 'name': 'X', 'version': '', 'description': '', 'type': 'x', 'verification': 'x', 'resumable': 'x', 'harness': { 'name': 'x' } } ) } ), 'code': 'WFL-005' } ),
+            definitionCase( { 'label': 'verification needs named harness', 'workflow': changed( { 'base': benchWorkflow, 'change': ( { workflow } ) => { workflow[ 'header' ][ 'harness' ] = 'any' } } ), 'code': 'WFL-005' } ),
+            definitionCase( { 'label': 'limits not an object', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'header' ][ 'limits' ] = [] } } ), 'code': 'WFL-005' } ),
+            definitionCase( { 'label': 'limits values', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'header' ][ 'limits' ] = { 'maxUsd': 500, 'other': 1 } } } ), 'code': 'WFL-005' } ),
+            definitionCase( { 'label': 'tokenAccess not a list', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'header' ][ 'tokenAccess' ] = {} } } ), 'code': 'WFL-005' } ),
+            definitionCase( { 'label': 'tokenAccess shape', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'header' ][ 'tokenAccess' ] = [ { 'name': 'lower', 'access': 'use' } ] } } ), 'code': 'WFL-005' } ),
+            definitionCase( { 'label': 'tokenAccess twice', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'header' ][ 'tokenAccess' ] = [ { 'name': 'SAMPLE_KEY', 'access': 'use' }, { 'name': 'SAMPLE_KEY', 'access': 'use' } ] } } ), 'code': 'WFL-005' } ),
+            definitionCase( { 'label': 'write outside templates', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'header' ][ 'tokenAccess' ] = [ { 'name': 'SAMPLE_KEY', 'access': 'write' } ] } } ), 'code': 'WFL-009' } ),
+            definitionCase( { 'label': 'benchmark without verification', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'header' ][ 'type' ] = 'benchmark' } } ), 'code': 'WFL-006' } ),
+            definitionCase( { 'label': 'login from a file', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'header' ][ 'type' ] = 'login' } } ), 'code': 'WFL-005' } ),
+            definitionCase( { 'label': 'input not a list', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'input' ] = {} } } ), 'code': 'WFL-005' } ),
+            definitionCase( { 'label': 'input entry', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'input' ] = [ { 'key': 'x' } ] } } ), 'code': 'WFL-005' } ),
+            definitionCase( { 'label': 'result missing', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'result' ] = { 'step': 'nope' } } } ), 'code': 'WFL-005' } ),
+            definitionCase( { 'label': 'steps empty', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'steps' ] = [] } } ), 'code': 'WFL-005' } ),
+            definitionCase( { 'label': 'step id twice', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'steps' ][ 1 ][ 'id' ] = 'call' } } ), 'code': 'WFL-005' } ),
+            definitionCase( { 'label': 'step not an object', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'steps' ].push( null ) } } ), 'code': 'WFL-005' } ),
+            definitionCase( { 'label': 'login kind in a workflow', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'steps' ].push( step( { 'id': 'take', 'kind': 'receive', 'route': '/x' } ) ) } } ), 'code': 'WFL-008' } ),
+            definitionCase( { 'label': 'step keys', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'steps' ][ 1 ] = { 'id': 'value', 'kind': 'compute', 'extra': 1 } } } ), 'code': 'WFL-005' } ),
+            definitionCase( { 'label': 'step fields', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => Object.assign( workflow[ 'steps' ][ 1 ], { 'id': 'Bad', 'progress': 'loud', 'resumable': 'x', 'verification': { 'checks': [ 'custom' ], 'extra': 1 }, 'when': 'x', 'handler': 'x' } ) } ), 'code': 'WFL-005' } ),
+            definitionCase( { 'label': 'checks without verification', 'workflow': changed( { 'base': benchWorkflow, 'change': ( { workflow } ) => { workflow[ 'header' ] = header( { 'name': 'bench-rule', 'verification': false, 'limits': { 'runMinutes': 5 } } ) } } ), 'code': 'WFL-007' } ),
+            definitionCase( { 'label': 'tool calls', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'steps' ][ 0 ][ 'calls' ] = [ { 'id': 'a', 'tool': 'bad', 'params': {} }, { 'id': 'a', 'tool': 'demo/tool/echo', 'params': {} } ]; workflow[ 'steps' ][ 0 ][ 'onError' ] = 'x' } } ), 'code': 'WFL-005' } ),
+            definitionCase( { 'label': 'tool calls empty', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'steps' ][ 0 ][ 'calls' ] = [] } } ), 'code': 'WFL-005' } ),
+            definitionCase( { 'label': 'user fields', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => Object.assign( workflow[ 'steps' ][ 2 ], { 'question': '', 'options': [ 'one' ], 'timeoutMinutes': 99 } ) } ), 'code': 'WFL-005' } ),
+            definitionCase( { 'label': 'gate fields', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => Object.assign( workflow[ 'steps' ][ 3 ], { 'require': [ { 'check': 'evaluate', 'step': 'none' } ], 'onFail': 'x' } ) } ), 'code': 'WFL-005' } ),
+            definitionCase( { 'label': 'gate empty', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'steps' ][ 3 ][ 'require' ] = [] } } ), 'code': 'WFL-005' } ),
+            definitionCase( { 'label': 'subagent task', 'workflow': changed( { 'base': benchWorkflow, 'change': ( { workflow } ) => { workflow[ 'steps' ][ 0 ][ 'task' ] = 'x' } } ), 'code': 'WFL-005' } ),
+            definitionCase( { 'label': 'subagent fields', 'workflow': changed( { 'base': benchWorkflow, 'change': ( { workflow } ) => { workflow[ 'steps' ][ 0 ][ 'task' ] = { 'template': 'x', 'answer': { 'type': 'string' }, 'compareField': 'x', 'extra': 1 }; workflow[ 'steps' ][ 0 ][ 'calls' ] = [ { 'id': 'one' } ] } } ), 'code': 'WFL-005' } ),
+            definitionCase( { 'label': 'subagent calls empty', 'workflow': changed( { 'base': benchWorkflow, 'change': ( { workflow } ) => { workflow[ 'steps' ][ 0 ][ 'calls' ] = [] } } ), 'code': 'WFL-005' } ),
+            definitionCase( { 'label': 'evaluate fields', 'workflow': changed( { 'base': benchWorkflow, 'change': ( { workflow } ) => Object.assign( workflow[ 'steps' ][ 1 ], { 'reads': [ 'x' ], 'handler': 'x', 'output': { 'type': 'object', 'properties': {} } } ) } ), 'code': 'WFL-005' } ),
+            definitionCase( { 'label': 'evaluate needs verification', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'steps' ].push( step( { 'id': 'judge', 'kind': 'evaluate', 'reads': [ 'session:main' ], 'handler': async () => ( {} ), 'output': { 'type': 'boolean' } } ) ) } } ), 'code': 'WFL-005' } ),
+            definitionCase( { 'label': 'receive route', 'source': 'template', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'header' ][ 'type' ] = 'login'; workflow[ 'steps' ] = [ step( { 'id': 'take', 'kind': 'receive', 'resumable': false, 'route': 'x' } ) ] } } ), 'code': 'WFL-005' } ),
+            definitionCase( { 'label': 'login kind can never resume', 'source': 'template', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'header' ][ 'type' ] = 'login'; workflow[ 'steps' ] = [ step( { 'id': 'swap', 'kind': 'exchange' } ) ] } } ), 'code': 'WFL-005' } )
+        ]
+        const templates = [
+            templateCase( { 'label': 'valid public client', 'entry': loginEntry( {} ), 'code': null } ),
+            templateCase( { 'label': 'unsupported', 'entry': { 'template': 'atproto', 'params': {} }, 'code': 'OAU-001' } ),
+            templateCase( { 'label': 'unknown param', 'entry': loginEntry( { 'extra': 1 } ), 'code': 'OAU-002' } ),
+            templateCase( { 'label': 'missing param', 'entry': { 'template': 'oauth2', 'params': {} }, 'code': 'OAU-003' } ),
+            templateCase( { 'label': 'param types', 'entry': loginEntry( { 'provides': 'lower', 'authorizeUrl': 'http://example.org', 'clientAuth': 'x', 'scopes': [], 'probe': 'x', 'clientSecret': 'plain', 'port': 80, 'receiveSeconds': 5, 'refresh': 'x', 'quirks': { 'other': 'x' } } ), 'code': 'OAU-004' } ),
+            templateCase( { 'label': 'enum type', 'entry': loginEntry( { 'pkce': 'plain' } ), 'code': 'OAU-004' } ),
+            templateCase( { 'label': 'secret needed', 'entry': loginEntry( { 'clientAuth': 'body' } ), 'code': 'OAU-005' } ),
+            templateCase( { 'label': 'secret forbidden', 'entry': loginEntry( { 'clientSecret': '{{env:SAMPLE_SECRET}}', 'pkce': 'none' } ), 'code': 'OAU-005' } ),
+            templateCase( { 'label': 'port needed', 'entry': loginEntry( { 'redirect': 'https' } ), 'code': 'OAU-005' } ),
+            templateCase( { 'label': 'redirect url only with https', 'entry': loginEntry( { 'redirectUrl': 'https://example.org/back' } ), 'code': 'OAU-005' } ),
+            templateCase( { 'label': 'https with port and url', 'entry': loginEntry( { 'redirect': 'https', 'port': 8765, 'redirectUrl': 'https://example.org/back', 'quirks': { 'prompt': 'consent' }, 'receiveSeconds': 60 } ), 'code': null } )
+        ]
+        return verdict( { 'checks': rows.concat( templates ) } )
+    },
+    'workflowPartRules': async () => {
+        const sample = '"experimental": { "version": "4.4", "workflows": { "enabled": true } }'
+        const readOf = ( value ) => Experimental.read( { value, 'version': '4.4' } )
+        const firstCode = ( answer ) => answer.findings.length === 0 ? null : answer.findings[ 0 ].code
+        const experimentalRows = [
+            [ firstCode( readOf( null ) ) === 'WFL-001' && readOf( null ).findings[ 0 ].values.sample === sample, 'experimental missing' ],
+            [ firstCode( readOf( { 'version': '4.4', 'workflows': { 'enabled': false } } ) ) === 'WFL-001', 'experimental disabled' ],
+            [ readOf( { 'version': '1', 'workflows': 1, 'tokenStore': { 'file': '' }, 'harnessSessionDirs': [ 1 ], 'oauth': { 'enabled': 'x' }, 'other': 1 } ).findings.length === 6, 'experimental problems' ],
+            [ readOf( { 'version': '4.4', 'workflows': { 'enabled': true }, 'oauth': { 'enabled': false, 'logins': {} } } ).experimental.logins !== undefined, 'oauth disabled keeps logins empty' ]
+        ]
+        const schema = { 'type': 'object', 'properties': { 'list': { 'type': 'array', 'items': { 'type': 'string', 'enum': [ 'a' ] }, 'minItems': 1, 'maxItems': 1 }, 'flag': { 'type': 'boolean' }, 'n': { 'type': 'number' } }, 'required': [ 'list' ] }
+        const answerRows = [
+            [ Answer.schemaProblems( { schema, 'path': 's' } ).problems.length === 0, 'answer schema valid' ],
+            [ Answer.schemaProblems( { 'schema': { 'type': 'x' }, 'path': 's' } ).problems.length === 1, 'answer schema type' ],
+            [ Answer.schemaProblems( { 'schema': { 'type': 'string', 'enum': [], 'extra': 1 }, 'path': 's' } ).problems.length === 2, 'answer schema enum and key' ],
+            [ Answer.schemaProblems( { 'schema': { 'type': 'array', 'minItems': -1 }, 'path': 's' } ).problems.length === 2, 'answer schema array' ],
+            [ Answer.schemaProblems( { 'schema': { 'type': 'object', 'properties': 1 }, 'path': 's' } ).problems.length === 1, 'answer schema properties' ],
+            [ Answer.schemaProblems( { 'schema': { 'type': 'object', 'properties': {}, 'required': [ 'x' ] }, 'path': 's' } ).problems.length === 1, 'answer schema required' ],
+            [ Answer.check( { schema, 'value': { 'list': [ 'a' ], 'flag': true, 'n': 1 }, 'path': 'v' } ).problems.length === 0, 'answer valid' ],
+            [ Answer.check( { schema, 'value': { 'list': [ 'b', 'a' ], 'other': 1 }, 'path': 'v' } ).problems.length === 3, 'answer problems' ],
+            [ Answer.check( { schema, 'value': { 'list': [] }, 'path': 'v' } ).problems.length === 1, 'answer too few' ],
+            [ Answer.check( { schema, 'value': null, 'path': 'v' } ).problems.length === 1, 'answer null' ]
+        ]
+        const scope = { 'input': { 'a': { 'b': 2 } }, 'cache': { 'one': { 'list': [ 1 ] } } }
+        const referenceRows = [
+            [ References.resolve( { 'value': { 'x': [ '{{input:a.b}}', 'n {{cache:one:list}} {{input:z}}', 5 ] }, scope } ).missing.join() === 'input:z', 'references resolve' ],
+            [ References.lookup( { 'reference': 'other:x', scope } ).found === false, 'reference source' ],
+            [ References.lookup( { 'reference': 'cache:two', scope } ).found === false, 'reference cache missing' ],
+            [ References.lookup( { 'reference': 'cache:one', scope } ).value.list[ 0 ] === 1, 'reference whole cache' ]
+        ]
+        const { redactor } = Redactor
+            .create( { 'secrets': [ { 'name': 'SHORT', 'value': 'abc' }, { 'name': 'SHORT', 'value': 'abd' }, { 'name': 'NONE', 'value': null }, { 'name': 'LONG_KEY', 'value': 'sample secret/value+=' } ], 'minLength': 8, 'replacement': '[redacted:{name}]' } )
+        const encoded = Buffer.from( 'sample secret/value+=' ).toString( 'base64' )
+        const { text } = redactor
+            .text( { 'text': `a ${ encodeURIComponent( 'sample secret/value+=' ) } b ${ encoded } c` } )
+        const redactorRows = [
+            [ text === 'a [redacted:LONG_KEY] b [redacted:LONG_KEY] c', `redactor forms: ${ text }` ],
+            [ redactor.tooShort().names.join() === 'SHORT', 'redactor too short' ],
+            [ redactor.hits().hits === 2, 'redactor hits' ]
+        ]
+        const main = { 'file': 'x', 'text': '{"type":"compact_boundary"}\nnot json\n{"message":{"content":[{"type":"tool_use","id":"t1","input":{"prompt":"Benchmark task: k1 do"}}]},"x":"Benchmark task: k1 \\"tool_use\\""}\n{"tool_use_id":"t1","toolUseResult":{"resolvedModel":"sample-model"},"y":"resolvedModel","z":"\\"tool_use_id\\":\\"t1\\""}' }
+        const subagents = [ { 'name': 'agent-a.jsonl', 'text': '{"message":{"content":[{"type":"text","text":"Benchmark task: k1 do"}]}}\nworkflow submit wf-1 one' }, { 'name': 'agent-b.jsonl', 'text': 'not json' }, { 'name': 'agent-c.jsonl', 'text': '{"message":{"content":7}}' } ]
+        const { subagent } = Session
+            .subagentFor( { subagents, 'key': 'k1', 'prefix': 'Benchmark task: ' } )
+        const { results } = Session
+            .checks( { 'checks': [ 'prompt-as-declared', 'protocol-as-expected', 'submit-from-same-agent' ], main, subagent, 'key': 'k1', 'prefix': 'Benchmark task: ', 'prompt': 'Benchmark task: k1 do', 'runId': 'wf-1', 'callId': 'one', 'expectModel': 'other-model' } )
+        const { results: missing } = Session
+            .checks( { 'checks': [ 'prompt-as-declared', 'submit-from-same-agent' ], main, 'subagent': null, 'key': 'k1', 'prefix': 'Benchmark task: ', 'prompt': 'x', 'runId': 'wf-1', 'callId': 'one', 'expectModel': null } )
+        const { session } = Session
+            .view( { main, subagents } )
+        const sessionRows = [
+            [ subagent !== null && subagent.name === 'agent-a.jsonl', 'session subagent found' ],
+            [ results.map( ( item ) => item.passed ).join() === 'true,false,true', `session checks: ${ JSON.stringify( results ) }` ],
+            [ missing.every( ( item ) => item.passed === false ), 'session checks without subagent' ],
+            [ session.main.compactions === 1 && session.subagents[ 1 ].firstUserMessage === '' && session.subagents[ 2 ].firstUserMessage === '', 'session view' ],
+            [ Session.firstMessage( { 'text': '{"message":null}' } ).message === null, 'session first message null' ],
+            [ Session.checks( { 'checks': [ 'prompt-as-declared' ], main, 'subagent': subagents[ 1 ], 'key': 'k1', 'prefix': 'Benchmark task: ', 'prompt': 'x', 'runId': 'wf-1', 'callId': 'one', 'expectModel': null } ).results[ 0 ].passed === false, 'session unreadable first message' ]
+        ]
+        const failedToken = await OAuth
+            .token( { 'tokenUrl': 'http://127.0.0.1:1/token', 'form': {}, 'clientAuth': 'none', 'clientId': 'sample', 'clientSecret': null, 'timeoutMs': 500 } )
+        const oauthRows = [
+            [ failedToken.status === false && typeof failedToken.reason === 'string', `token network failure: ${ JSON.stringify( failedToken ) }` ],
+            [ OAuth.authorizeUrl( { 'authorizeUrl': 'https://example.org/a', 'clientId': 'c', 'redirectUri': 'http://127.0.0.1:1/cb', 'scopes': [ 'a', 'b' ], 'state': 's', 'challenge': null, 'quirks': { 'prompt': 'consent' } } ).url.includes( 'prompt=consent' ), 'authorize address quirks' ]
+        ]
+        const busy = createServer()
+        const busyPort = await new Promise( ( resolveBusy ) => busy.listen( 0, '127.0.0.1', () => resolveBusy( busy.address().port ) ) )
+        const blocked = OAuth
+            .listen( { 'port': busyPort, 'route': '/callback', 'state': 's', 'timeoutMs': 50, 'shouldStop': () => false, 'pollMs': 10 } )
+        const opened = await blocked.listening
+        const quiet = OAuth
+            .listen( { 'port': 0, 'route': '/callback', 'state': 's', 'timeoutMs': 30, 'shouldStop': () => false, 'pollMs': 10 } )
+        await quiet.listening
+        const timedOut = await quiet.outcome
+        const noCode = OAuth
+            .listen( { 'port': 0, 'route': '/callback', 'state': 's', 'timeoutMs': 2000, 'shouldStop': () => false, 'pollMs': 10 } )
+        const noCodeOpened = await noCode.listening
+        await fetch( `http://127.0.0.1:${ noCodeOpened.port }/callback?state=s` )
+        const noCodeOutcome = await noCode.outcome
+        busy.close()
+        const listenRows = [
+            [ opened.status === false, 'listen on a busy port' ],
+            [ timedOut.status === 'timeout', 'listen timeout' ],
+            [ noCodeOutcome.status === 'error' && noCodeOutcome.error === 'no_code', 'listen without code' ]
+        ]
+        return verdict( { 'checks': experimentalRows.concat( answerRows, referenceRows, redactorRows, sessionRows, oauthRows, listenRows ) } )
+    }
+}
+
+
+export { calls }

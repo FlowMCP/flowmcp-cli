@@ -1,6 +1,7 @@
 const commandConfig = {
     'args': {
         'alias':               { 'default': null, 'description': 'List alias.', 'example': null, 'hint': null, 'required': true, 'type': 'string', 'variadic': false },
+        'answerJson':          { 'default': null, 'description': 'Answer as JSON (object for a task, quoted string for a question).', 'example': null, 'hint': null, 'required': true, 'type': 'json', 'variadic': false },
         'backupFile':          { 'default': null, 'description': 'Backup file.', 'example': null, 'hint': null, 'required': true, 'type': 'path', 'variadic': false },
         'catalogDir':          { 'default': null, 'description': 'Catalog folder.', 'example': null, 'hint': null, 'required': true, 'type': 'path', 'variadic': false },
         'gradingNamespace':    { 'default': null, 'description': 'Namespace.', 'example': null, 'hint': null, 'required': true, 'type': 'string', 'variadic': false },
@@ -15,9 +16,11 @@ const commandConfig = {
         'listName':            { 'default': null, 'description': 'List name.', 'example': null, 'hint': null, 'required': true, 'type': 'string', 'variadic': false },
         'migratePath':         { 'default': null, 'description': 'Schema file or folder (omit with --all).', 'example': null, 'hint': null, 'required': false, 'type': 'path', 'variadic': false },
         'namespace':           { 'default': null, 'description': 'Namespace (omit for all).', 'example': null, 'hint': null, 'required': false, 'type': 'string', 'variadic': false },
+        'optionalRunId':       { 'default': null, 'description': 'Run id (omit for all runs).', 'example': null, 'hint': null, 'required': false, 'type': 'runId', 'variadic': false },
         'privateJsonArgs':     { 'default': null, 'description': 'Tool arguments as a JSON object.', 'example': null, 'hint': null, 'required': false, 'type': 'json', 'variadic': false },
         'promptQuery':         { 'default': null, 'description': 'Search text.', 'example': null, 'hint': null, 'required': true, 'type': 'string', 'variadic': false },
         'promptRef':           { 'default': null, 'description': 'Prompt reference.', 'example': null, 'hint': null, 'required': true, 'type': 'promptRef', 'variadic': false },
+        'runId':               { 'default': null, 'description': 'Run id.', 'example': null, 'hint': null, 'required': true, 'type': 'runId', 'variadic': false },
         'schemaFile':          { 'default': null, 'description': 'Schema file.', 'example': null, 'hint': null, 'required': true, 'type': 'path', 'variadic': false },
         'schemaPath':          { 'default': null, 'description': 'Schema file or folder.', 'example': null, 'hint': null, 'required': true, 'type': 'path', 'variadic': false },
         'schemaToolName':      { 'default': null, 'description': 'Tool name inside the schema.', 'example': null, 'hint': null, 'required': true, 'type': 'string', 'variadic': false },
@@ -25,7 +28,11 @@ const commandConfig = {
         'selectionName':       { 'default': null, 'description': 'Selection name.', 'example': null, 'hint': null, 'required': true, 'type': 'string', 'variadic': false },
         'selectionPath':       { 'default': null, 'description': 'Selection file.', 'example': null, 'hint': null, 'required': true, 'type': 'path', 'variadic': false },
         'skillRef':            { 'default': null, 'description': 'Skill reference.', 'example': null, 'hint': null, 'required': true, 'type': 'skillRef', 'variadic': false },
-        'toolName':            { 'default': null, 'description': 'Tool id.', 'example': null, 'hint': null, 'required': true, 'type': 'toolId', 'variadic': false }
+        'stepId':              { 'default': null, 'description': 'Step id.', 'example': null, 'hint': null, 'required': true, 'type': 'workflowId', 'variadic': false },
+        'submitId':            { 'default': null, 'description': 'Task id or action id of a question.', 'example': null, 'hint': null, 'required': true, 'type': 'submitId', 'variadic': false },
+        'taskId':              { 'default': null, 'description': 'Task id.', 'example': null, 'hint': null, 'required': true, 'type': 'workflowId', 'variadic': false },
+        'toolName':            { 'default': null, 'description': 'Tool id.', 'example': null, 'hint': null, 'required': true, 'type': 'toolId', 'variadic': false },
+        'workflowRef':         { 'default': null, 'description': 'Workflow file name without .mjs, or login:<name>.', 'example': null, 'hint': null, 'required': true, 'type': 'workflowRef', 'variadic': false }
     },
 
     'cli': {
@@ -59,15 +66,19 @@ const commandConfig = {
         'emit-prompts':   { 'default': false, 'description': 'Stage 1: emit one handoff for a grading sub-agent.', 'short': null, 'type': 'boolean' },
         'export-dir':     { 'default': null, 'description': 'Export folder for this call (else config, then <island>/_exports).', 'short': null, 'type': 'path' },
         'fix-template':   { 'default': false, 'description': 'Print a template with the missing keys.', 'short': null, 'type': 'boolean' },
-        'force':          { 'default': false, 'description': 'Fetch the test data again instead of reusing it.', 'short': null, 'type': 'boolean' },
+        'force':          { 'default': false, 'description': 'Grading: fetch the test data again. Workflow resume: accept a new session; the run stays unverified.', 'short': null, 'type': 'boolean' },
+        'foreground':     { 'default': false, 'description': 'Run the workflow engine in this process instead of its own.', 'short': null, 'type': 'boolean' },
+        'from':           { 'default': null, 'description': 'Step number to resume from, or next for the first open step.', 'short': null, 'type': 'resumeFrom' },
         'global':         { 'default': false, 'description': 'Use the global config in the home folder.', 'short': null, 'type': 'boolean' },
         'grading-data':   { 'default': null, 'description': 'Island folder for this call (else config, then ~/.flowmcp/grading).', 'short': null, 'type': 'path' },
         'help':           { 'default': false, 'description': 'Show the help of the command.', 'short': 'h', 'type': 'boolean' },
+        'input':          { 'default': null, 'description': 'Workflow input as a JSON object.', 'short': null, 'type': 'json' },
         'json':           { 'default': false, 'description': 'Print the JSON envelope instead of text.', 'short': null, 'type': 'boolean' },
         'lists-dir':      { 'default': null, 'description': 'Folder with shared lists for a standalone private schema.', 'short': null, 'type': 'path' },
         'max-iterations': { 'default': 1, 'description': 'Grading passes.', 'short': null, 'type': 'gradingPasses' },
         'max-turns':      { 'default': 25, 'description': 'Turns per grading sub-agent.', 'short': null, 'type': 'agentTurns' },
         'member-source':  { 'default': null, 'description': 'Providers root for selection members instead of schemaFolders[].', 'short': null, 'type': 'path' },
+        'next':           { 'default': false, 'description': 'Stop after the next wake line.', 'short': null, 'type': 'boolean' },
         'no-cache':       { 'default': false, 'description': 'Neither read nor write the response cache.', 'short': null, 'type': 'boolean' },
         'no-save':        { 'default': false, 'description': 'Grade without writing to the island.', 'short': null, 'type': 'boolean' },
         'on-conflict':    { 'default': 'skip', 'description': 'What to do when a target file exists.', 'short': null, 'type': 'conflictPolicy' },
@@ -77,6 +88,7 @@ const commandConfig = {
         'refresh':        { 'default': false, 'description': 'Fetch again and replace the cached response.', 'short': null, 'type': 'boolean' },
         'run':            { 'default': null, 'description': 'Id of the grading run to continue.', 'short': null, 'type': 'string' },
         'schema':         { 'default': null, 'description': 'Restrict the check to one namespace.', 'short': null, 'type': 'namespace' },
+        'session':        { 'default': null, 'description': 'Session id of the harness, e.g. "$CLAUDE_CODE_SESSION_ID"; needed when the workflow verifies.', 'short': null, 'type': 'sessionId' },
         'set-data-dir':   { 'default': null, 'description': 'Store a new island folder in the config.', 'short': null, 'type': 'path' },
         'set-export-dir': { 'default': null, 'description': 'Store a new export folder in the config.', 'short': null, 'type': 'path' },
         'strict':         { 'default': false, 'description': 'Exit with code 1 when a key is missing.', 'short': null, 'type': 'boolean' },
@@ -108,6 +120,12 @@ const commandConfig = {
         'schemaFolders': [
             'Tools come straight from the folders in schemaFolders[] of ~/.flowmcp/config.json.',
             'There is no add or import step. A tool whose key is missing shows [disabled: missing KEY].'
+        ],
+        'workflow': [
+            'Experimental: enable it with "experimental": { "version": "4.4", "workflows": { "enabled": true } } in ~/.flowmcp/config.json.',
+            'Workflow files: ~/.flowmcp/experimental/workflows/<name>.mjs. Runs: ~/.flowmcp/experimental/runs/<runId>/.',
+            'An agent starts a run, then follows {cliName} workflow watch <runId> with its Monitor tool; every other command runs without Monitor.',
+            'Wake lines: ACTION <id> <kind> <target>, DONE <runId>, FAILED <runId> <text>. Details: {cliName} workflow status <runId>.'
         ]
     },
 
@@ -751,6 +769,158 @@ const commandConfig = {
             'help': { 'aliases': [], 'deprecated': null, 'hidden': false, 'notes': [], 'section': 'Diagnostics', 'tier': 'agent' },
             'output': 'json',
             'requires': []
+        },
+        'workflow': {
+            'args': [],
+            'children': {
+                'cache': {
+                    'args': [ 'runId', 'stepId' ],
+                    'children': {},
+                    'constraints': { 'exactlyOne': [], 'required': [] },
+                    'description': 'Show the stored output of one finished step.',
+                    'flags': [],
+                    'help': { 'aliases': [], 'deprecated': null, 'hidden': false, 'notes': [], 'section': null, 'tier': null },
+                    'output': 'json',
+                    'requires': [ 'initialized' ]
+                },
+                'cancel': {
+                    'args': [ 'runId' ],
+                    'children': {},
+                    'constraints': { 'exactlyOne': [], 'required': [] },
+                    'description': 'Stop a run; the engine ends it at the next step or wait.',
+                    'flags': [],
+                    'help': { 'aliases': [], 'deprecated': null, 'hidden': false, 'notes': [], 'section': null, 'tier': null },
+                    'output': 'json',
+                    'requires': [ 'initialized' ]
+                },
+                'list': {
+                    'args': [],
+                    'children': {},
+                    'constraints': { 'exactlyOne': [], 'required': [] },
+                    'description': 'List the workflow files and the configured logins.',
+                    'flags': [],
+                    'help': { 'aliases': [], 'deprecated': null, 'hidden': false, 'notes': [], 'section': null, 'tier': null },
+                    'output': 'json',
+                    'requires': [ 'initialized' ]
+                },
+                'result': {
+                    'args': [ 'runId' ],
+                    'children': {},
+                    'constraints': { 'exactlyOne': [], 'required': [] },
+                    'description': 'Show the result of a finished run.',
+                    'flags': [],
+                    'help': { 'aliases': [], 'deprecated': null, 'hidden': false, 'notes': [], 'section': null, 'tier': null },
+                    'output': 'json',
+                    'requires': [ 'initialized' ]
+                },
+                'resume': {
+                    'args': [ 'runId' ],
+                    'children': {},
+                    'constraints': { 'exactlyOne': [], 'required': [ 'from' ] },
+                    'description': 'Run a stopped run again from a step; the steps before it come from the cache.',
+                    'flags': [ 'force', 'foreground', 'from', 'session' ],
+                    'help': { 'aliases': [], 'deprecated': null, 'hidden': false, 'notes': [], 'section': null, 'tier': null },
+                    'output': 'json',
+                    'requires': [ 'initialized' ]
+                },
+                'run': {
+                    'args': [ 'runId' ],
+                    'children': {},
+                    'constraints': { 'exactlyOne': [], 'required': [] },
+                    'description': 'Engine process of a run; started by start and resume.',
+                    'flags': [ 'from' ],
+                    'help': { 'aliases': [], 'deprecated': null, 'hidden': true, 'notes': [], 'section': null, 'tier': null },
+                    'output': 'json',
+                    'requires': [ 'initialized' ]
+                },
+                'start': {
+                    'args': [ 'workflowRef' ],
+                    'children': {},
+                    'constraints': { 'exactlyOne': [], 'required': [] },
+                    'description': 'Start a workflow as its own process and print the run id.',
+                    'flags': [ 'foreground', 'input', 'session' ],
+                    'help': { 'aliases': [], 'deprecated': null, 'hidden': false, 'notes': [ 'workflow' ], 'section': null, 'tier': null },
+                    'output': 'json',
+                    'requires': [ 'initialized' ]
+                },
+                'status': {
+                    'args': [ 'optionalRunId' ],
+                    'children': {},
+                    'constraints': { 'exactlyOne': [], 'required': [] },
+                    'description': 'List the runs, or show the steps and open actions of one run.',
+                    'flags': [],
+                    'help': { 'aliases': [], 'deprecated': null, 'hidden': false, 'notes': [], 'section': null, 'tier': null },
+                    'output': 'json',
+                    'requires': [ 'initialized' ]
+                },
+                'store': {
+                    'args': [],
+                    'children': {
+                        'create': {
+                            'args': [],
+                            'children': {},
+                            'constraints': { 'exactlyOne': [], 'required': [] },
+                            'description': 'Create the encrypted token store once.',
+                            'flags': [],
+                            'help': { 'aliases': [], 'deprecated': null, 'hidden': false, 'notes': [], 'section': null, 'tier': null },
+                            'output': 'json',
+                            'requires': [ 'initialized' ]
+                        },
+                        'status': {
+                            'args': [],
+                            'children': {},
+                            'constraints': { 'exactlyOne': [], 'required': [] },
+                            'description': 'List the stored tokens by name, login and expiry; never a value.',
+                            'flags': [],
+                            'help': { 'aliases': [], 'deprecated': null, 'hidden': false, 'notes': [], 'section': null, 'tier': null },
+                            'output': 'json',
+                            'requires': [ 'initialized' ]
+                        }
+                    },
+                    'constraints': { 'exactlyOne': [], 'required': [] },
+                    'description': 'Create or inspect the encrypted token store.',
+                    'flags': [],
+                    'help': { 'aliases': [], 'deprecated': null, 'hidden': false, 'notes': [], 'section': null, 'tier': null },
+                    'output': null,
+                    'requires': []
+                },
+                'submit': {
+                    'args': [ 'runId', 'submitId', 'answerJson' ],
+                    'children': {},
+                    'constraints': { 'exactlyOne': [], 'required': [] },
+                    'description': 'Hand in the answer of a task or of a question to the user.',
+                    'flags': [ 'session' ],
+                    'help': { 'aliases': [], 'deprecated': null, 'hidden': false, 'notes': [], 'section': null, 'tier': null },
+                    'output': 'json',
+                    'requires': [ 'initialized' ]
+                },
+                'task': {
+                    'args': [ 'runId', 'taskId' ],
+                    'children': {},
+                    'constraints': { 'exactlyOne': [], 'required': [] },
+                    'description': 'Print the prompt of an open subagent task.',
+                    'flags': [ 'json', 'session' ],
+                    'help': { 'aliases': [], 'deprecated': null, 'hidden': false, 'notes': [], 'section': null, 'tier': null },
+                    'output': 'textUnlessJson',
+                    'requires': [ 'initialized' ]
+                },
+                'watch': {
+                    'args': [ 'runId' ],
+                    'children': {},
+                    'constraints': { 'exactlyOne': [], 'required': [] },
+                    'description': 'Print the wake lines of a run as they come; for the Monitor tool.',
+                    'flags': [ 'next' ],
+                    'help': { 'aliases': [], 'deprecated': null, 'hidden': false, 'notes': [ 'workflow' ], 'section': null, 'tier': null },
+                    'output': 'text',
+                    'requires': [ 'initialized' ]
+                }
+            },
+            'constraints': { 'exactlyOne': [], 'required': [] },
+            'description': 'Experimental: run long workflows, logins and benchmarks as their own process.',
+            'flags': [],
+            'help': { 'aliases': [], 'deprecated': null, 'hidden': false, 'notes': [ 'workflow' ], 'section': 'Execution', 'tier': 'agent' },
+            'output': null,
+            'requires': []
         }
     },
 
@@ -826,6 +996,24 @@ const commandConfig = {
             'example': null, 'exampleFrom': null, 'form': '<namespace>/prompt/<name>', 'listAllowed': null, 'max': null,
             'min': null, 'pattern': '^[a-z][a-z0-9-]*/prompt/[a-zA-Z][a-zA-Z0-9-]*$', 'values': null, 'valuesFrom': null
         },
+        'resumeFrom': {
+            'base': 'string',
+            'description': 'A step number from 1 to 99, or next.',
+            'example': 'next', 'exampleFrom': null, 'form': null, 'listAllowed': null, 'max': null,
+            'min': null, 'pattern': '^([1-9][0-9]?|next)$', 'values': null, 'valuesFrom': null
+        },
+        'runId': {
+            'base': 'string',
+            'description': 'A run id in the form {form} (list: {cliName} workflow status).',
+            'example': 'wf-20261220-001', 'exampleFrom': null, 'form': 'wf-<YYYYMMDD>-<NNN>', 'listAllowed': null, 'max': null,
+            'min': null, 'pattern': '^wf-[0-9]{8}-[0-9]{3}$', 'values': null, 'valuesFrom': null
+        },
+        'sessionId': {
+            'base': 'string',
+            'description': 'A session id ({form}).',
+            'example': null, 'exampleFrom': null, 'form': '8 to 64 letters, digits or dashes', 'listAllowed': null, 'max': null,
+            'min': null, 'pattern': '^[A-Za-z0-9-]{8,64}$', 'values': null, 'valuesFrom': null
+        },
         'skillRef': {
             'base': 'string',
             'description': 'A skill reference in the form {form}.',
@@ -833,11 +1021,29 @@ const commandConfig = {
             'listAllowed': null, 'max': null, 'min': null, 'pattern': '^([a-z][a-z0-9-]*:)?[a-z][a-z0-9-]*(/skill/[a-zA-Z][a-zA-Z0-9-]*)?$', 'values': null,
             'valuesFrom': null
         },
+        'submitId': {
+            'base': 'string',
+            'description': 'A task id or the action id of a question ({form}).',
+            'example': null, 'exampleFrom': null, 'form': 'a call id like probeOne, or a-NN', 'listAllowed': null, 'max': null,
+            'min': null, 'pattern': '^([a-z][A-Za-z0-9]*|a-[0-9]{2,})$', 'values': null, 'valuesFrom': null
+        },
         'toolId': {
             'base': 'string',
             'description': 'A tool id in the form <namespace>/tool/<tool> (list: {cliName} list).',
             'example': null, 'exampleFrom': 'tools', 'form': null, 'listAllowed': null, 'max': null,
             'min': null, 'pattern': null, 'values': null, 'valuesFrom': null
+        },
+        'workflowId': {
+            'base': 'string',
+            'description': 'An id of a step or task ({form}).',
+            'example': null, 'exampleFrom': null, 'form': 'lower letter first, then letters and digits', 'listAllowed': null, 'max': null,
+            'min': null, 'pattern': '^[a-z][A-Za-z0-9]*$', 'values': null, 'valuesFrom': null
+        },
+        'workflowRef': {
+            'base': 'string',
+            'description': 'A workflow in the form {form} (list: {cliName} workflow list).',
+            'example': null, 'exampleFrom': null, 'form': '<name> or login:<name>', 'listAllowed': null, 'max': null,
+            'min': null, 'pattern': '^(login:)?[a-z][a-z0-9-]*$', 'values': null, 'valuesFrom': null
         }
     }
 }

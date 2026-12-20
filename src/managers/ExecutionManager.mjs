@@ -27,6 +27,12 @@ class ExecutionManager {
     }
 
 
+    static lines( { text } ) {
+        process.stdout.write( `${ text }\n` )
+        return { 'status': true, 'error': null }
+    }
+
+
     static redactStreams( { home } ) {
         const usable = typeof home === 'string' && home.length > 1
         if( usable === false ) { return { 'status': false, 'redacted': 0 } }

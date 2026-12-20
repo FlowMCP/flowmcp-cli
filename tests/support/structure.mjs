@@ -18,7 +18,8 @@ const faultKinds = [ 'fault', 'package' ]
 const packageModes = [ 'value', 'throw', 'missing', 'unavailable' ]
 const sourceFolder = resolve( import.meta.dirname, '../../src' )
 const writerFile = join( 'managers', 'EnvironmentManager.mjs' )
-const fsImport = /from\s+['"](node:)?fs(\/promises)?['"]|require\(\s*['"](node:)?fs/
+const tokenStoreCall = "new CipherDatabase( path, { 'fileMustExist': create === false } )"
+const fsImport =/from\s+['"](node:)?fs(\/promises)?['"]|require\(\s*['"](node:)?fs/
 const readOnlyCommands = [ 'call', 'list', 'prompt list', 'prompt search', 'prompt show', 'schema-check', 'schemas', 'search', 'selection list', 'selection show', 'selection validate', 'skill show', 'status' ]
 const groups = Object
     .keys( testConfig.modules )
@@ -195,10 +196,11 @@ const databaseInMemory = () => {
     const { files } = sourceFiles()
     const problems = files
         .flatMap( ( { name, text } ) => {
-            const calls = text.match( /new Database\(\s*[^)]*\)/g )
+            const calls = text.match( /new [A-Za-z]*Database\(\s*[^)]*\)/g )
             if( calls === null ) { return [] }
             return calls
-                .filter( ( call ) => /new Database\(\s*':memory:'\s*\)/.test( call ) === false )
+                .filter( ( call ) => /new [A-Za-z]*Database\(\s*':memory:'\s*\)/.test( call ) === false )
+                .filter( ( call ) => ( name === writerFile && call === tokenStoreCall ) === false )
                 .map( ( call ) => `database opened on a path: ${ name }: ${ call }` )
         } )
     return failWith( { problems } )
@@ -228,7 +230,7 @@ const runStructure = () => {
         test( 'R5 overlays are named <group>-<purpose> and all used', overlayNames )
         test( 'R6 direct calls start with their group and all are used', callNames )
         test( 'R7 only the environment manager touches the file system', oneWriter )
-        test( 'R8 databases are built in memory only', databaseInMemory )
+        test( 'R8 databases are built in memory only, except the encrypted token store of the environment manager', databaseInMemory )
         test( 'R9 cases on the real schema folder only read', realFolderReadOnly )
     } )
     return { 'status': true }

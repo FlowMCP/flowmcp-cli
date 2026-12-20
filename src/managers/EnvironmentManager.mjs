@@ -1,6 +1,8 @@
 import { closeSync, existsSync, ftruncateSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 
+import CipherDatabase from 'better-sqlite3-multiple-ciphers'
+
 
 class EnvironmentManager {
     static #roots = [ 'cwd', 'home' ]
@@ -12,6 +14,8 @@ class EnvironmentManager {
     static #sourceFileName = /^[A-Za-z0-9][A-Za-z0-9_-]*\.mjs$/
     static #resourceName = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/
     static #resourceOrigins = [ 'global', 'inline', 'project' ]
+    static #sessionId = /^[A-Za-z0-9-]{8,64}$/
+    static #tokenColumns = [ 'name', 'login', 'access_token', 'refresh_token', 'token_type', 'scope', 'account', 'expires_at', 'obtained_at' ]
     #cli
     #envPlaceholders
     #errorManager
@@ -145,6 +149,17 @@ class EnvironmentManager {
         const valueDiffKeys = currentKeys
             .filter( ( key ) => Object.hasOwn( backup, key ) && current[ key ] !== backup[ key ] )
         return { 'status': true, 'errors': [], onlyInBackup, onlyInCurrent, valueDiffKeys }
+    }
+
+
+    envEntries() {
+        const { status, errors, values } = this.#readEnv()
+        if( status === false ) { return { 'status': false, errors, 'entries': [] } }
+        const entries = Object
+            .entries( values )
+            .filter( ( [ , value ] ) => this.#isFilled( { value } ).filled )
+            .map( ( [ name, value ] ) => ( { name, value } ) )
+        return { 'status': true, 'errors': [], entries }
     }
 
 
@@ -527,11 +542,80 @@ class EnvironmentManager {
     }
 
 
+    sessionFiles( { folder, sessionId } ) {
+        const { path: base } = EnvironmentManager
+            .#expand( { 'value': folder, 'relativeTo': this.#paths[ 'globalFolder' ], 'home': this.#system.home } )
+        const { text: shownBase } = this
+            .display( { 'path': base } )
+        if( EnvironmentManager.#sessionId.test( sessionId ) === false ) {
+            const { entry } = this.#errorManager
+                .entry( { 'code': 'ENV-038', 'values': { 'folder': shownBase, sessionId, 'found': 0 } } )
+            return { 'status': false, 'errors': [ entry ], 'main': null, 'subagents': [] }
+        }
+        try {
+            const matches = readdirSync( base, { 'withFileTypes': true } )
+                .filter( ( entry ) => entry.isDirectory() )
+                .map( ( entry ) => join( base, entry.name, `${ sessionId }.jsonl` ) )
+                .filter( ( path ) => existsSync( path ) )
+            if( matches.length !== 1 ) {
+                const { entry } = this.#errorManager
+                    .entry( { 'code': 'ENV-038', 'values': { 'folder': shownBase, sessionId, 'found': matches.length } } )
+                return { 'status': false, 'errors': [ entry ], 'main': null, 'subagents': [] }
+            }
+            const [ mainPath ] = matches
+            const subFolder = join( dirname( mainPath ), sessionId, 'subagents' )
+            const subagents = existsSync( subFolder ) === false
+                ? []
+                : readdirSync( subFolder )
+                    .filter( ( name ) => name.startsWith( 'agent-' ) && name.endsWith( '.jsonl' ) )
+                    .sort()
+                    .map( ( name ) => ( { name, 'text': readFileSync( join( subFolder, name ), 'utf8' ) } ) )
+            const { text: shownMain } = this
+                .display( { 'path': mainPath } )
+            const main = { 'file': shownMain, 'text': readFileSync( mainPath, 'utf8' ) }
+            return { 'status': true, 'errors': [], main, subagents }
+        } catch( error ) {
+            const { entry } = this.#errorManager
+                .entry( { 'code': 'ENV-039', 'values': { 'folder': shownBase, 'reason': error.message } } )
+            return { 'status': false, 'errors': [ entry ], 'main': null, 'subagents': [] }
+        }
+    }
+
+
     setting( { key } ) {
         if( Object.hasOwn( this.#settings, key ) === false ) {
             this.#errorManager.fail( { 'findings': [ { 'code': 'ENV-002', 'values': { key } } ] } )
         }
         return { 'value': this.#settings[ key ] }
+    }
+
+
+    tokenStore( { file, key, create } ) {
+        const { path } = EnvironmentManager
+            .#expand( { 'value': file, 'relativeTo': this.#paths[ 'globalFolder' ], 'home': this.#system.home } )
+        const { text: shown } = this
+            .display( { path } )
+        const exists = existsSync( path )
+        if( create === false && exists === false ) {
+            const { entry } = this.#errorManager
+                .entry( { 'code': 'ENV-035', 'values': { 'file': shown } } )
+            return { 'status': false, 'errors': [ entry ], 'store': null, 'file': shown }
+        }
+        if( create === true && exists === true ) {
+            const { entry } = this.#errorManager
+                .entry( { 'code': 'ENV-036', 'values': { 'file': shown } } )
+            return { 'status': false, 'errors': [ entry ], 'store': null, 'file': shown }
+        }
+        const { status, database, reason } = EnvironmentManager
+            .#openStore( { path, key, create } )
+        if( status === false ) {
+            const { entry } = this.#errorManager
+                .entry( { 'code': 'ENV-037', 'values': { 'file': shown, reason } } )
+            return { 'status': false, 'errors': [ entry ], 'store': null, 'file': shown }
+        }
+        const { store } = EnvironmentManager
+            .#storeApi( { database } )
+        return { 'status': true, 'errors': [], store, 'file': shown }
     }
 
 
@@ -576,7 +660,7 @@ class EnvironmentManager {
 
 
     workingFolder() {
-        return { 'path': this.#system.cwd }
+        return { 'path': this.#system.cwd, 'home': this.#system.home }
     }
 
 
@@ -873,6 +957,66 @@ class EnvironmentManager {
         } catch( error ) {
             return { 'status': false, 'names': [], 'reason': error.message }
         }
+    }
+
+
+    static #openStore( { path, key, create } ) {
+        const escaped = key.replaceAll( "'", "''" )
+        try {
+            if( create === true ) { mkdirSync( dirname( path ), { 'recursive': true } ) }
+            const database = new CipherDatabase( path, { 'fileMustExist': create === false } )
+            database.pragma( `key='${ escaped }'` )
+            try {
+                database.prepare( 'SELECT count(*) AS n FROM sqlite_master' ).get()
+                database.exec( 'CREATE TABLE IF NOT EXISTS tokens ( name TEXT PRIMARY KEY, login TEXT NOT NULL, access_token TEXT NOT NULL, refresh_token TEXT, token_type TEXT, scope TEXT, account TEXT, expires_at TEXT, obtained_at TEXT NOT NULL )' )
+            } catch( error ) {
+                database.close()
+                throw error
+            }
+            return { 'status': true, database, 'reason': null }
+        } catch( error ) {
+            return { 'status': false, 'database': null, 'reason': error.message }
+        }
+    }
+
+
+    static #storeApi( { database } ) {
+        const toInfo = ( row ) => ( {
+            'name': row[ 'name' ], 'login': row[ 'login' ], 'scope': row[ 'scope' ], 'account': row[ 'account' ],
+            'expiresAt': row[ 'expires_at' ], 'obtainedAt': row[ 'obtained_at' ], 'hasRefresh': row[ 'refresh_token' ] !== null
+        } )
+        const select = database
+            .prepare( `SELECT ${ EnvironmentManager.#tokenColumns.join( ', ' ) } FROM tokens WHERE name = ?` )
+        const all = database
+            .prepare( `SELECT ${ EnvironmentManager.#tokenColumns.join( ', ' ) } FROM tokens ORDER BY name` )
+        const upsert = database
+            .prepare( `INSERT OR REPLACE INTO tokens ( ${ EnvironmentManager.#tokenColumns.join( ', ' ) } ) VALUES ( ${ EnvironmentManager.#tokenColumns.map( () => '?' ).join( ', ' ) } )` )
+        const store = Object.freeze( {
+            'close': () => {
+                database.close()
+                return { 'closed': true }
+            },
+            'info': ( { name } ) => {
+                const row = select.get( name )
+                return { 'info': row === undefined ? null : toInfo( row ) }
+            },
+            'list': () => {
+                const infos = all
+                    .all()
+                    .map( toInfo )
+                return { infos }
+            },
+            'put': ( { name, login, access, refresh, tokenType, scope, account, expiresAt, obtainedAt } ) => {
+                upsert.run( name, login, access, refresh, tokenType, scope, account, expiresAt, obtainedAt )
+                return { 'stored': true }
+            },
+            'secret': ( { name } ) => {
+                const row = select.get( name )
+                if( row === undefined ) { return { 'access': null, 'refresh': null } }
+                return { 'access': row[ 'access_token' ], 'refresh': row[ 'refresh_token' ] }
+            }
+        } )
+        return { store }
     }
 
 

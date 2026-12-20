@@ -325,6 +325,72 @@ const handlerConfig = {
             const { name, version } = environment
                 .cli()
             return { 'result': { 'messages': [], name, 'status': true, version }, 'summary': null, 'text': null }
+        },
+        'workflow cache': async ( { args: { runId, stepId }, modules: { workflow } } ) => {
+            const { result } = await workflow
+                .cache( { runId, stepId } )
+            return { result, 'summary': null, 'text': null }
+        },
+        'workflow cancel': async ( { args: { runId }, modules: { workflow } } ) => {
+            const { result } = await workflow
+                .cancel( { runId } )
+            return { result, 'summary': null, 'text': null }
+        },
+        'workflow list': async ( { modules: { workflow } } ) => {
+            const { result } = await workflow
+                .list()
+            return { result, 'summary': null, 'text': null }
+        },
+        'workflow result': async ( { args: { runId }, modules: { workflow } } ) => {
+            const { result } = await workflow
+                .result( { runId } )
+            return { result, 'summary': null, 'text': null }
+        },
+        'workflow resume': async ( { args: { runId }, flags, modules: { workflow } } ) => {
+            const { result } = await workflow
+                .resume( { runId, 'from': flags[ 'from' ], 'force': flags[ 'force' ], 'session': flags[ 'session' ], 'foreground': flags[ 'foreground' ] } )
+            return { result, 'summary': null, 'text': null }
+        },
+        'workflow run': async ( { args: { runId }, flags, modules: { workflow } } ) => {
+            const { result } = await workflow
+                .run( { runId, 'from': flags[ 'from' ] } )
+            return { result, 'summary': null, 'text': null }
+        },
+        'workflow start': async ( { args: { workflowRef }, flags, modules: { workflow } } ) => {
+            const { result } = await workflow
+                .start( { workflowRef, 'input': flags[ 'input' ], 'session': flags[ 'session' ], 'foreground': flags[ 'foreground' ] } )
+            return { result, 'summary': null, 'text': null }
+        },
+        'workflow status': async ( { args: { optionalRunId }, modules: { workflow } } ) => {
+            const { result } = await workflow
+                .status( { 'runId': optionalRunId } )
+            return { result, 'summary': null, 'text': null }
+        },
+        'workflow store create': async ( { modules: { workflow } } ) => {
+            const { result } = await workflow
+                .storeCreate()
+            return { result, 'summary': null, 'text': null }
+        },
+        'workflow store status': async ( { modules: { workflow } } ) => {
+            const { result } = await workflow
+                .storeStatus()
+            return { result, 'summary': null, 'text': null }
+        },
+        'workflow submit': async ( { args: { runId, submitId, answerJson }, flags, modules: { workflow } } ) => {
+            const { result } = await workflow
+                .submit( { runId, submitId, 'answer': answerJson, 'session': flags[ 'session' ] } )
+            return { result, 'summary': null, 'text': null }
+        },
+        'workflow task': async ( { args: { runId, taskId }, flags, modules: { workflow } } ) => {
+            const { result, text } = await workflow
+                .task( { runId, taskId, 'session': flags[ 'session' ] } )
+            return { result, 'summary': null, 'text': result[ 'status' ] === true ? text : null }
+        },
+        'workflow watch': async ( { args: { runId }, flags, modules: { workflow } } ) => {
+            const { result } = await workflow
+                .watch( { runId, 'next': flags[ 'next' ] } )
+            const failed = result[ 'status' ] === false ? `${ JSON.stringify( result, null, 4 ) }\n` : ''
+            return { result, 'summary': null, 'text': failed }
         }
     },
     'hints': {

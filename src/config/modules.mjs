@@ -22,6 +22,7 @@ import { Selection } from '../modules/Selection.mjs'
 import { Skill } from '../modules/Skill.mjs'
 import { Status } from '../modules/Status.mjs'
 import { Validate } from '../modules/Validate.mjs'
+import { Workflow } from '../modules/Workflow.mjs'
 
 
 const moduleClasses = {
@@ -48,7 +49,8 @@ const moduleClasses = {
     'Selection': { 'moduleClass': Selection, 'crashCode': 'SLC-099' },
     'Skill': { 'moduleClass': Skill, 'crashCode': 'SKC-099' },
     'Status': { 'moduleClass': Status, 'crashCode': 'STA-099' },
-    'Validate': { 'moduleClass': Validate, 'crashCode': 'VLD-099' }
+    'Validate': { 'moduleClass': Validate, 'crashCode': 'VLD-099' },
+    'Workflow': { 'moduleClass': Workflow, 'crashCode': 'WFL-099' }
 }
 
 

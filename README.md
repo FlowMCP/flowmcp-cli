@@ -105,6 +105,29 @@ Home paths are shown as `~` in every output.
 
 Ids: `namespace`, `namespace/schema`, `namespace/tool/name`, `namespace/selection/name`, each with an optional `<source>:` prefix.
 
+### Workflow (experimental)
+
+A workflow is a file of steps that runs as its own process, next to the agent and without an MCP server. The agent starts it, follows it with `workflow watch` and answers what the run asks for. Everything here is off until the config switches it on (see Configuration).
+
+| Command | Purpose |
+|---------|---------|
+| `workflow list` | The workflows in `~/.flowmcp/experimental/workflows/` and the configured logins. |
+| `workflow start <ref> [--input '<json>'] [--session <id>] [--foreground]` | Start a run. `<ref>` is a file name without `.mjs`, or `login:<name>`. Without `--foreground` the run detaches and the answer names the run id. |
+| `workflow watch <runId> [--next]` | Print the progress lines and end at the first line that needs the agent: `ACTION a-NN <kind> <target>`, `DONE <runId>` or `FAILED <runId> <text>`. `--next` stops at the first open action. Meant to run under the Monitor tool of Claude Code. |
+| `workflow status [runId]` | All runs, or one run with its open actions and verification. |
+| `workflow task <runId> <callId> --session <id>` | The prompt for one subagent of a benchmark. |
+| `workflow submit <runId> <id> '<json>' [--session <id>]` | Answer an open question (`a-NN`) or hand in the answer of a subagent (`callId`). Each id takes one answer. |
+| `workflow result <runId>` / `workflow cache <runId> <stepId>` | The result of a finished run; the stored output of one step. |
+| `workflow resume <runId> --from <n\|next> [--session <id>] [--force]` | Continue a stopped run from a step; steps before it come from their stored output. |
+| `workflow cancel <runId>` | Ask a run to stop; the engine stops before its next step. |
+| `workflow store create`, `workflow store status` | Create the encrypted token store; list the stored tokens without their values. |
+
+Step kinds: `toolCall`, `compute`, `user`, `gate`, `subagents`, `evaluate`. A login (`login:<name>`) is built from a template (`oauth2`, with PKCE) and runs the kinds `receive`, `exchange`, `verify` and `commit`.
+
+**Benchmark.** A workflow with `verification: true` is bound to the Claude Code session that started it (`--session "$CLAUDE_CODE_SESSION_ID"`). The CLI reads the session files under `harnessSessionDirs` and checks that the start command, the prompt of each subagent and its submit appear there. Another session is refused (`WFL-019`); `resume --force` continues in the new session, and the run then stays without a valid verification.
+
+**Tokens.** A login stores its token in the token store, never in the `.env`. A stored token counts like a key from the `.env` for `requiredServerParams`, in `call` as in a workflow. The same name in both places fails (`TOK-001`). An expired token is renewed with its refresh token when the template allows it. Values of stored tokens are replaced by `[redacted:<NAME>]` in every answer and every run file. A workflow names the tokens it uses in `tokenAccess`; any other key is refused (`WFL-021`).
+
 ## Configuration
 
 | Place | Content |
@@ -119,6 +142,20 @@ Every tool call has a time limit. `requestTimeoutMs` in `~/.flowmcp/config.json`
 
 A relative path in `schemaFolders[]` is read from `~/.flowmcp`. An entry that cannot be read is an error, never skipped. A key value that is empty or still a placeholder counts as missing.
 
+The workflow is switched on by an `experimental` block in `~/.flowmcp/config.json`:
+
+```json
+"experimental": {
+    "version": "4.4",
+    "workflows": { "enabled": true },
+    "tokenStore": { "file": "experimental/tokens.db", "keySource": "env:FLOWMCP_DB_KEY" },
+    "harnessSessionDirs": { "claude-code": "~/.claude/projects" },
+    "oauth": { "enabled": true, "logins": { "<name>": { "template": "oauth2", "params": { } } } }
+}
+```
+
+`FLOWMCP_DB_KEY` and any client secret (`"clientSecret": "{{env:NAME}}"`) are entered into the `.env` by the user; the CLI only reads them. `flowmcp help workflow` and the `WFL`, `TOK`, `OAU` and `RED` codes in `src/config/errorCodes.mjs` describe every rule.
+
 Environment variables: `FLOWMCP_RESOURCES`, `FLOWMCP_GRADING_DATA`, `FLOWMCP_GRADING_EXPORT`, `FLOWMCP_GRADING_USE_KEYS`. For a folder the order is flag, then variable, then config, then default.
 
 ## File safety
@@ -130,6 +167,7 @@ Only one module touches the disk (`src/managers/EnvironmentManager.mjs`); every 
 | Create | Only where nothing exists, exclusively (`wx`). An existing file is an error. |
 | Change | Only for profiles that allow it, only a regular file. The old file is kept first as `<file>.backup-<NNN>-<UTC>`; if that fails, nothing changes. |
 | Delete | Only the response cache. |
+| Workflow runs | `~/.flowmcp/experimental/runs/<runId>/`: the engine rewrites `state.json`, `progress.log` and the step files of its own run; answers land in `inbox/` once each. |
 | Never changed | `.env` files, `.env` backups, exports. |
 
 ## Architecture

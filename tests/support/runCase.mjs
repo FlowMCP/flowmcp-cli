@@ -213,7 +213,7 @@ const inProcessAnswer = async ( { system, fault, argv } ) => {
     const answered = await insideFolder( {
         'folder': system.cwd,
         'run': async () => {
-            const { status, error, executionManager } = boot( { system, 'cliName': 'flowmcp', 'wrapEnvironment': faultWrap( { fault } ), 'progress': silent } )
+            const { status, error, executionManager } = boot( { system, 'cliName': 'flowmcp', 'wrapEnvironment': faultWrap( { fault } ), 'progress': silent, 'lines': silent } )
             if( status === false ) { return { 'result': error, 'stderr': '', 'problems': [] } }
             const { result, output } = await executionManager
                 .answer( { argv } )

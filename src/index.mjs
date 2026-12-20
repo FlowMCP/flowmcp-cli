@@ -22,7 +22,7 @@ const main = async () => {
     ExecutionManager
         .redactStreams( { 'home': system.home } )
     const unchanged = ( { environmentManager } ) => ( { environmentManager } )
-    const { status, error, executionManager } = boot( { system, cliName, 'wrapEnvironment': unchanged, 'progress': ExecutionManager.progress } )
+    const { status, error, executionManager } = boot( { system, cliName, 'wrapEnvironment': unchanged, 'progress': ExecutionManager.progress, 'lines': ExecutionManager.lines } )
     if( status === false ) { return ExecutionManager.writeError( { error } ) }
     const { output } = await executionManager
         .answer( { 'argv': process.argv.slice( 2 ) } )

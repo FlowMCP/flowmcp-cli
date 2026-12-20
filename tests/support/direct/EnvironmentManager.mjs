@@ -56,7 +56,7 @@ const calls = {
             return { environmentManager }
         }
         const silent = () => ( { 'status': true, 'error': null } )
-        boot( { 'system': { cli, cwd, home, 'variables': {} }, cliName, 'wrapEnvironment': capture, 'progress': silent } )
+        boot( { 'system': { cli, cwd, home, 'variables': {} }, cliName, 'wrapEnvironment': capture, 'progress': silent, 'lines': silent } )
         return caught( { 'run': () => seen[ 0 ].location() } )
     },
     'environmentManagerCreateValid': () => {

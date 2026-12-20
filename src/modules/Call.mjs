@@ -4,6 +4,9 @@ import { CacheEntry } from '../helpers/CacheEntry.mjs'
 import { ParamSchema } from '../helpers/ParamSchema.mjs'
 import { Schemas } from '../helpers/Schemas.mjs'
 import { Tools } from '../helpers/Tools.mjs'
+import { workflowConfig } from '../config/workflow.mjs'
+import { Redactor } from '../workflow/Redactor.mjs'
+import { Tokens } from '../workflow/Tokens.mjs'
 
 
 class Call {
@@ -57,8 +60,8 @@ class Call {
         if( match.kind === 'resource' ) { return this.#callResource( { match, userParams } ) }
         const { main, routeName } = match
         const required = Array.isArray( main[ 'requiredServerParams' ] ) ? main[ 'requiredServerParams' ] : []
-        const { status: s3, errors: e3, missing, serverParams } = this.#environmentManager
-            .serverParams( { required } )
+        const { status: s3, errors: e3, missing, serverParams, redactor } = await this
+            .#serverParams( { required } )
         if( s3 === false ) { return Call.#failed( { 'errors': e3 } ) }
         if( missing.length > 0 ) {
             const { file } = this
@@ -85,9 +88,10 @@ class Call {
             .requestTimeout()
         const fetched = await FlowMCP
             .fetch( { main, handlerMap, 'userParams': params, serverParams, routeName, timeout } )
-        const messages = Array.isArray( fetched[ 'messages' ] ) ? fetched[ 'messages' ] : []
-        if( fetched[ 'status' ] === false ) { return this.#fetchFailed( { messages, required, toolName: match.toolName } ) }
-        const content = fetched[ 'data' ] !== undefined && fetched[ 'data' ] !== null ? fetched[ 'data' ] : fetched
+        const answered = redactor === null ? fetched : redactor.value( { 'value': fetched } ).value
+        const messages = Array.isArray( answered[ 'messages' ] ) ? answered[ 'messages' ] : []
+        if( answered[ 'status' ] === false ) { return this.#fetchFailed( { messages, required, toolName: match.toolName } ) }
+        const content = answered[ 'data' ] !== undefined && answered[ 'data' ] !== null ? answered[ 'data' ] : answered
         const result = { content, messages, 'status': true, 'toolName': match.toolName }
         if( cacheable === false || messages.length > 0 ) { return { result } }
         const { entry } = CacheEntry
@@ -292,6 +296,29 @@ class Call {
         const { status, sharedLists } = await this.#schemas
             .sharedLists( { 'main': match.main, 'listsFolder': match.listsFolder } )
         return { 'sharedLists': status === true ? sharedLists : null }
+    }
+
+
+    async #serverParams( { required } ) {
+        const { tokens, findings } = Tokens
+            .create( { 'environmentManager': this.#environmentManager, 'now': () => new Date() } )
+        if( tokens === null ) {
+            const errors = findings
+                .map( ( finding ) => this.#errorManager.entry( finding ).entry )
+            return { 'status': false, errors, 'missing': [], 'serverParams': {}, 'redactor': null }
+        }
+        const { status, errors, findings: found, missing, serverParams } = await tokens
+            .serverParams( { required, 'refresh': true } )
+        const problems = found
+            .map( ( finding ) => this.#errorManager.entry( finding ).entry )
+        if( status === false || problems.length > 0 ) { return { 'status': false, 'errors': errors.concat( problems ), 'missing': [], 'serverParams': {}, 'redactor': null } }
+        const secrets = required
+            .filter( ( name ) => tokens.loginFor( { name } ).login !== null && Object.hasOwn( serverParams, name ) )
+            .map( ( name ) => ( { name, 'value': serverParams[ name ] } ) )
+        if( secrets.length === 0 ) { return { 'status': true, 'errors': [], missing, serverParams, 'redactor': null } }
+        const { redactor } = Redactor
+            .create( { secrets, 'minLength': workflowConfig[ 'redaction' ][ 'minLength' ], 'replacement': workflowConfig[ 'redaction' ][ 'replacement' ] } )
+        return { 'status': true, 'errors': [], missing, serverParams, redactor }
     }
 
 

@@ -4,6 +4,22 @@ All notable changes to `flowmcp-cli` are documented here.
 
 ## Unreleased
 
+### Added
+
+- **Workflow (experimental).** `flowmcp workflow …` runs a file of steps as its own process
+  (`list`, `start`, `watch`, `status`, `task`, `submit`, `result`, `cache`, `resume`, `cancel`,
+  `store create|status`). Off until `experimental.workflows.enabled` is set in the global config.
+  An agent follows a run with `workflow watch` under the Monitor tool of Claude Code.
+- **Benchmark with session check.** A workflow with `verification: true` is bound to its Claude
+  Code session; the CLI checks start command, subagent prompts and submits against the session
+  files. Another session only with `resume --force`, then without a valid verification.
+- **Login and token store.** `workflow start login:<name>` runs an OAuth 2 login (template
+  `oauth2`, PKCE, loopback address) and stores the token encrypted
+  (`better-sqlite3-multiple-ciphers`, key from the `.env`). Stored tokens count like keys from the
+  `.env` for `requiredServerParams`, also in `call`; the same name in both places fails
+  (`TOK-001`). Their values are redacted in every answer and run file. The `.env` is only read.
+- New error code families `WFL`, `TOK`, `OAU`, `RED`.
+
 ### Changed
 
 - **Time limit per tool call.** `call`, `private call` and grading hand a limit to every tool call

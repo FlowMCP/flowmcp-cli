@@ -1,0 +1,2 @@
+{"type":"user","message":{"role":"user","content":"Start the sample benchmark."}}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_sample_01","name":"Bash","input":{"command":"flowmcp workflow start sample-bench --input '{\"item\":\"sky\"}' --session \"$CLAUDE_CODE_SESSION_ID\""}}]}}

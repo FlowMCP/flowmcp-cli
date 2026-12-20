@@ -12,7 +12,7 @@ import { ExecutionManager } from './managers/ExecutionManager.mjs'
 import { HandlerManager } from './managers/HandlerManager.mjs'
 
 
-const boot = ( { system, cliName, wrapEnvironment, progress } ) => {
+const boot = ( { system, cliName, wrapEnvironment, progress, lines } ) => {
     const { status: s1, error: e1, errorManager } = ErrorManager
         .create( { errorCodes, texts, 'constants': { cliName } } )
     if( s1 === false ) { return { 'status': false, 'error': e1, 'executionManager': null } }
@@ -26,7 +26,7 @@ const boot = ( { system, cliName, wrapEnvironment, progress } ) => {
         .create( { 'config': commandConfig, errorManager, cliName } )
     if( s3 === false ) { return { 'status': false, 'error': e3, 'executionManager': null } }
     const { status: s4, error: e4, handlerManager } = HandlerManager
-        .create( { handlerConfig, moduleClasses, commandManager, errorManager, environmentManager, progress } )
+        .create( { handlerConfig, moduleClasses, commandManager, errorManager, environmentManager, progress, lines } )
     if( s4 === false ) { return { 'status': false, 'error': e4, 'executionManager': null } }
     const { status: s5, error: e5, executionManager } = ExecutionManager
         .create( { commandManager, handlerManager, errorManager } )

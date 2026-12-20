@@ -1,0 +1,31 @@
+{
+    "initialized": "2026-12-20T00:00:00.000Z",
+    "envPath": ".env",
+    "schemaFolders": [
+        { "name": "fixtures", "path": "../fixtures/v4.0.0" }
+    ],
+    "experimental": {
+        "version": "4.4",
+        "workflows": { "enabled": true },
+        "tokenStore": { "file": "experimental/tokens.db", "keySource": "env:FLOWMCP_DB_KEY" },
+        "harnessSessionDirs": { "claude-code": "sessions" },
+        "oauth": {
+            "enabled": true,
+            "logins": {
+                "sample": {
+                    "template": "oauth2",
+                    "params": {
+                        "provides": "SAMPLE_ACCESS_TOKEN",
+                        "authorizeUrl": "http://127.0.0.1/authorize",
+                        "tokenUrl": "http://127.0.0.1:19/token",
+                        "clientId": "sample-client-id",
+                        "clientAuth": "body",
+                        "clientSecret": "{{env:SAMPLE_CLIENT_SECRET}}",
+                        "scopes": [ "read" ],
+                        "probe": "authdemo/tool/whoami"
+                    }
+                }
+            }
+        }
+    }
+}

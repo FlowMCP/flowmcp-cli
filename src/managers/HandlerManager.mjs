@@ -26,10 +26,10 @@ class HandlerManager {
     }
 
 
-    static create( { handlerConfig, moduleClasses, commandManager, errorManager, environmentManager, progress } ) {
+    static create( { handlerConfig, moduleClasses, commandManager, errorManager, environmentManager, progress, lines } ) {
         const catalog = commandManager.catalog()
         const { modules, findings: moduleFindings } = HandlerManager
-            .#createModules( { moduleClasses, errorManager, environmentManager, progress } )
+            .#createModules( { moduleClasses, errorManager, environmentManager, progress, lines } )
         if( moduleFindings.length > 0 ) {
             const { error } = errorManager.answer( { 'findings': moduleFindings, 'notes': [] } )
             return { 'status': false, error, 'handlerManager': null }
@@ -287,7 +287,7 @@ class HandlerManager {
     }
 
 
-    static #createModules( { moduleClasses, errorManager, environmentManager, progress } ) {
+    static #createModules( { moduleClasses, errorManager, environmentManager, progress, lines } ) {
         const created = Object
             .entries( moduleClasses )
             .map( ( [ className, { moduleClass, crashCode } ] ) => {
@@ -296,7 +296,7 @@ class HandlerManager {
                     return { key, 'instance': null, 'finding': { 'code': 'ERR-001', 'values': { 'code': crashCode } } }
                 }
                 try {
-                    const plain = new moduleClass( { errorManager, environmentManager, progress } )
+                    const plain = new moduleClass( { errorManager, environmentManager, progress, lines } )
                     const { instance } = Guard
                         .wrap( { 'target': plain, crashCode, errorManager } )
                     return { key, instance, 'finding': null }

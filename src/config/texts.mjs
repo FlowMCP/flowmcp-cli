@@ -114,6 +114,9 @@ Run {cliName} --help for all commands.
     },
     'selection': {
         'skipped': { 'text': 'Selection file skipped: {reason}' }
+    },
+    'workflow': {
+        'watchHint': { 'text': 'Run {runId} started. Follow it with the Monitor tool: {cliName} workflow watch {runId}' }
     }
 }
 

@@ -69,7 +69,7 @@ const chain = ( { handlers, classes, errorManager } ) => {
         .create( { 'config': commandConfig, errorManager, cliName } )
     if( s2 === false ) { return { 'status': false, 'error': e2, 'executionManager': null } }
     const { status: s3, error: e3, handlerManager } = HandlerManager
-        .create( { 'handlerConfig': handlers, 'moduleClasses': classes, commandManager, errorManager, environmentManager, 'progress': silent } )
+        .create( { 'handlerConfig': handlers, 'moduleClasses': classes, commandManager, errorManager, environmentManager, 'progress': silent, 'lines': silent } )
     if( s3 === false ) { return { 'status': false, 'error': e3, 'executionManager': null } }
     const { executionManager } = ExecutionManager
         .create( { commandManager, handlerManager, errorManager } )

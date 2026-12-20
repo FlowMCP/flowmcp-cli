@@ -6,6 +6,7 @@ const appConfig = {
         'catalogFile':      { 'base': 'cwd', 'path': '.claude/rules/flowmcp-catalog.md', 'setting': null, 'variable': null },
         'envBackups':       { 'base': 'globalFolder', 'path': '.env-backups', 'setting': null, 'variable': null },
         'envFile':          { 'base': 'globalFolder', 'path': '.env', 'setting': 'envPath', 'variable': null },
+        'experimental':     { 'base': 'globalFolder', 'path': 'experimental', 'setting': null, 'variable': null },
         'globalConfig':     { 'base': 'globalFolder', 'path': 'config.json', 'setting': null, 'variable': null },
         'globalFolder':     { 'base': 'home', 'path': '.flowmcp', 'setting': null, 'variable': null },
         'gradingData':      { 'base': 'globalFolder', 'path': 'grading', 'setting': 'gradingDataDir', 'variable': 'FLOWMCP_GRADING_DATA' },
@@ -13,7 +14,9 @@ const appConfig = {
         'localConfig':      { 'base': 'localFolder', 'path': 'config.json', 'setting': null, 'variable': null },
         'localEnvFile':     { 'base': 'localFolder', 'path': '.env', 'setting': null, 'variable': null },
         'localFolder':      { 'base': 'cwd', 'path': '.flowmcp', 'setting': null, 'variable': null },
-        'resources':        { 'base': 'globalFolder', 'path': 'resources', 'setting': null, 'variable': 'FLOWMCP_RESOURCES' }
+        'resources':        { 'base': 'globalFolder', 'path': 'resources', 'setting': null, 'variable': 'FLOWMCP_RESOURCES' },
+        'runs':             { 'base': 'experimental', 'path': 'runs', 'setting': null, 'variable': null },
+        'workflows':        { 'base': 'experimental', 'path': 'workflows', 'setting': null, 'variable': null }
     },
     'profiles': {
         'cache':         { 'format': 'json', 'location': 'cache', 'update': true, 'backup': false, 'pattern': '^[A-Za-z0-9_][A-Za-z0-9_./-]*\\.json$', 'remove': true },
@@ -24,13 +27,18 @@ const appConfig = {
         'gradingData':   { 'format': 'json', 'location': 'gradingData', 'update': true, 'backup': true, 'pattern': '^[A-Za-z0-9_][A-Za-z0-9_./-]*\\.json$', 'remove': false },
         'gradingExport': { 'format': 'json', 'location': 'gradingExport', 'update': false, 'backup': false, 'pattern': '^[A-Za-z0-9_][A-Za-z0-9_./-]*\\.json$', 'remove': false },
         'localConfig':   { 'format': 'json', 'location': 'localConfig', 'update': true, 'backup': true, 'pattern': null, 'remove': false },
-        'localEnvFile':  { 'format': 'text', 'location': 'localEnvFile', 'update': false, 'backup': false, 'pattern': null, 'remove': false }
+        'localEnvFile':  { 'format': 'text', 'location': 'localEnvFile', 'update': false, 'backup': false, 'pattern': null, 'remove': false },
+        'runInbox':      { 'format': 'json', 'location': 'runs', 'update': false, 'backup': false, 'pattern': '^wf-[0-9]{8}-[0-9]{3}/inbox/[a-z][A-Za-z0-9-]*\\.json$', 'remove': false },
+        'runLog':        { 'format': 'text', 'location': 'runs', 'update': true, 'backup': false, 'pattern': '^wf-[0-9]{8}-[0-9]{3}/progress\\.log$', 'remove': false },
+        'runState':      { 'format': 'json', 'location': 'runs', 'update': true, 'backup': false, 'pattern': '^wf-[0-9]{8}-[0-9]{3}/(state|result|steps/[0-9]{2}-[a-z][A-Za-z0-9]*)\\.json$', 'remove': false },
+        'workflows':     { 'format': 'text', 'location': 'workflows', 'update': false, 'backup': false, 'pattern': '^[a-z][a-z0-9-]*\\.mjs$', 'remove': false }
     },
     'requestTimeout': { 'setting': 'requestTimeoutMs', 'default': 60000 },
     'settings': {
         'allowedLibrariesPath': { 'file': 'globalConfig', 'type': 'string' },
         'defaultGroup':         { 'file': 'localConfig', 'type': 'string' },
         'envPath':              { 'file': 'globalConfig', 'type': 'string' },
+        'experimental':         { 'file': 'globalConfig', 'type': 'object' },
         'flowmcpCore':          { 'file': 'globalConfig', 'type': 'object' },
         'grading':              { 'file': 'globalConfig', 'type': 'object' },
         'gradingDataDir':       { 'file': 'globalConfig', 'type': 'string' },

@@ -56,7 +56,8 @@ const testConfig = {
         'Selection': { 'prefix': 'SLC', 'handlers': [ 'selection list', 'selection show', 'selection validate' ] },
         'Skill': { 'prefix': 'SKC', 'handlers': [ 'skill show' ] },
         'Status': { 'prefix': 'STA', 'handlers': [ 'status' ] },
-        'Validate': { 'prefix': 'VLD', 'handlers': [ 'schema-check', 'schemas' ] }
+        'Validate': { 'prefix': 'VLD', 'handlers': [ 'schema-check', 'schemas' ] },
+        'Workflow': { 'prefix': 'WFL', 'handlers': [ 'workflow cache', 'workflow cancel', 'workflow list', 'workflow result', 'workflow resume', 'workflow run', 'workflow start', 'workflow status', 'workflow store create', 'workflow store status', 'workflow submit', 'workflow task', 'workflow watch' ] }
     },
     'shared': {
         'CommandManager': { 'prefix': 'CMD', 'reachedBy': 'command cases with wrong arguments or flags; direct cases with a broken command config' },
