@@ -89,6 +89,9 @@ All notable changes to `flowmcp-cli` are documented here.
   gets its own prompt with `{{param:<key>}}` filled in.
 - The benchmark loader refused metrics with `threshold` equal to `target` and observed metrics
   without bounds; both load now (`threshold <= target`, both `null` only when observed).
+- A workflow run warned with `RED-W002` (secret too short to redact) for every short value of the
+  environment, also for ones the workflow never uses; it now warns only for the server params the
+  workflow uses. Every value is still redacted as before.
 
 ## 5.0.0 — 2026-12-20
 

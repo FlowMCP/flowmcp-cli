@@ -128,7 +128,9 @@ class Workflow {
         }
         const { names: tooShort } = redactor
             .tooShort()
-        state[ 'notes' ] = state[ 'notes' ].concat( tooShort.map( ( name ) => this.#codeManager.entry( { 'code': 'RED-W002', 'values': { name } } ).entry ) )
+        const usedShort = tooShort
+            .filter( ( name ) => useNames.includes( name ) )
+        state[ 'notes' ] = state[ 'notes' ].concat( usedShort.map( ( name ) => this.#codeManager.entry( { 'code': 'RED-W002', 'values': { name } } ).entry ) )
         const finish = benchmark === null ? null : ( { 'state': running } ) => this.#measure( { benchmark, 'state': running, redactor } )
         const { engine } = Engine
             .create( { 'environmentManager': this.#environmentManager, 'codeManager': this.#codeManager, definition, store, redactor, tokens, state, 'frozen': serverParams, finish, 'now': this.#now, 'sleep': this.#sleep } )
