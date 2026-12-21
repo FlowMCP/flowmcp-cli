@@ -85,6 +85,10 @@ All notable changes to `flowmcp-cli` are documented here.
   grading package keeps in the grading folder still hold the tool answer as it came.
 - `skill show benchmark:…` loaded benchmark files while workflows were switched off; it now
   answers `WFL-E001` first.
+- A `subagents` step rendered its template once without the params of the calls; now each call
+  gets its own prompt with `{{param:<key>}}` filled in.
+- The benchmark loader refused metrics with `threshold` equal to `target` and observed metrics
+  without bounds; both load now (`threshold <= target`, both `null` only when observed).
 
 ## 5.0.0 — 2026-12-20
 
