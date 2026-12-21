@@ -100,6 +100,11 @@ All notable changes to `flowmcp-cli` are documented here.
 - `config/oauth.mjs` and `config/workflow.mjs` list their top keys in alphabetical order.
 - The detached engine gets its environment from the environment manager
   (`childEnvironment( { home } )`); `workflow/Detach.mjs` no longer reads `process.env`.
+- Every code class has its crash code: `BEN-E099`, `COD-E099`, `GRA-E099`, `OAU-E099`,
+  `RED-E099`, `SCH-E099` and `TOK-E099` are new. The module boundary reports the crash code of
+  the helper class whose file holds the top frame of the crash (`crashOwners` in
+  `config/modules.mjs`); otherwise the module's own code as before.
+- Every `E099` carries an action: report the detail as a bug of the CLI with the command run.
 - Test cases now prove `WFL-E029` (watch of a stopped engine), `WFL-E031` (no session folder
   configured) and `ENV-E038` (no session file for the session id).
 

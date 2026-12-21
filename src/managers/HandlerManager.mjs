@@ -26,10 +26,10 @@ class HandlerManager {
     }
 
 
-    static create( { handlerConfig, moduleClasses, commandManager, codeManager, environmentManager, progress, lines } ) {
+    static create( { handlerConfig, moduleClasses, crashOwners, commandManager, codeManager, environmentManager, progress, lines } ) {
         const catalog = commandManager.catalog()
         const { modules, findings: moduleFindings } = HandlerManager
-            .#createModules( { moduleClasses, codeManager, environmentManager, progress, lines } )
+            .#createModules( { moduleClasses, crashOwners, codeManager, environmentManager, progress, lines } )
         if( moduleFindings.length > 0 ) {
             const { error } = codeManager.answer( { 'findings': moduleFindings, 'notes': [] } )
             return { 'status': false, error, 'handlerManager': null }
@@ -289,7 +289,7 @@ class HandlerManager {
     }
 
 
-    static #createModules( { moduleClasses, codeManager, environmentManager, progress, lines } ) {
+    static #createModules( { moduleClasses, crashOwners, codeManager, environmentManager, progress, lines } ) {
         const created = Object
             .entries( moduleClasses )
             .map( ( [ className, { moduleClass, crashCode } ] ) => {
@@ -300,7 +300,7 @@ class HandlerManager {
                 try {
                     const plain = new moduleClass( { codeManager, environmentManager, progress, lines } )
                     const { instance } = Guard
-                        .wrap( { 'target': plain, crashCode, codeManager } )
+                        .wrap( { 'target': plain, crashCode, codeManager, 'owners': crashOwners } )
                     return { key, instance, 'finding': null }
                 } catch( error ) {
                     return { key, 'instance': null, 'finding': { 'code': 'CMD-E069', 'values': { 'name': className, 'reason': error.message } } }

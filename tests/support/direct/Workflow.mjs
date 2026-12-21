@@ -6,9 +6,15 @@ import { join } from 'node:path'
 import { appConfig } from '../../../src/config/app.mjs'
 import { oauthConfig } from '../../../src/config/oauth.mjs'
 import { workflowConfig } from '../../../src/config/workflow.mjs'
+import { crashOwners } from '../../../src/config/modules.mjs'
 import { boot } from '../../../src/boot.mjs'
+import { GradingContext } from '../../../src/helpers/GradingContext.mjs'
+import { Guard } from '../../../src/helpers/Guard.mjs'
+import { Schemas } from '../../../src/helpers/Schemas.mjs'
+import { CodeManager } from '../../../src/managers/CodeManager.mjs'
 import { EnvironmentManager } from '../../../src/managers/EnvironmentManager.mjs'
 import { Answer } from '../../../src/workflow/Answer.mjs'
+import { Benchmarks } from '../../../src/workflow/Benchmarks.mjs'
 import { Definition } from '../../../src/workflow/Definition.mjs'
 import { Detach } from '../../../src/workflow/Detach.mjs'
 import { Engine } from '../../../src/workflow/Engine.mjs'
@@ -954,6 +960,34 @@ const calls = {
             [ cancelled.status === true && cancelled.cancelled === true && cancelled.requested === false, `cancel stale: ${ JSON.stringify( cancelled ) }` ],
             [ shown.state === 'cancelled', `status after cancel: ${ shown.state }` ]
         ] } )
+    },
+    'workflowCrashOwners': async () => {
+        const { codeManager } = createCodeManager()
+        const crashes = {
+            'BEN-E099': () => Benchmarks.isReference( undefined ),
+            'COD-E099': () => CodeManager.create( undefined ),
+            'GRA-E099': () => GradingContext.stamp( undefined ),
+            'OAU-E099': () => OAuth.authorizeUrl( undefined ),
+            'RED-E099': () => Redactor.create( undefined ),
+            'SCH-E099': () => new Schemas( undefined ),
+            'TOK-E099': () => Tokens.create( undefined ),
+            'WFL-E099': () => null.missing
+        }
+        const { instance } = Guard
+            .wrap( { 'target': crashes, 'crashCode': 'WFL-E099', codeManager, 'owners': crashOwners } )
+        const reported = Object
+            .keys( crashes )
+            .map( ( expected ) => {
+                try {
+                    instance[ expected ]()
+                    return { expected, 'found': 'no crash' }
+                } catch( thrown ) {
+                    const entries = thrown.answer.codes
+                    observe( { entries } )
+                    return { expected, 'found': entries[ 0 ].code.replace( /^FMC:R-CLI:/, '' ) }
+                }
+            } )
+        return verdict( { 'checks': reported.map( ( { expected, found } ) => [ found === expected, `crash owner ${ expected }: ${ found }` ] ) } )
     },
     'workflowEngineSteps': async () => {
         const answered = ( answers ) => ( { store } ) => {

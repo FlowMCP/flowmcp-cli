@@ -1,10 +1,12 @@
 class Guard {
-    static wrap( { target, crashCode, codeManager } ) {
+    static wrap( { target, crashCode, codeManager, owners } ) {
         const convert = ( thrown ) => {
             const isEnvelope = thrown !== null && typeof thrown === 'object' && Object.hasOwn( thrown, 'answer' )
             if( isEnvelope ) { throw thrown }
             const reason = thrown instanceof Error ? thrown.message : String( thrown )
-            return codeManager.fail( { 'findings': [ { 'code': crashCode, 'values': { reason } } ] } )
+            const { code } = Guard
+                .ownerOf( { thrown, owners, crashCode } )
+            return codeManager.fail( { 'findings': [ { code, 'values': { reason } } ] } )
         }
         const instance = new Proxy( target, {
             'get': ( object, name ) => {
@@ -23,6 +25,19 @@ class Guard {
             }
         } )
         return { instance }
+    }
+
+
+    static ownerOf( { thrown, owners, crashCode } ) {
+        const stack = thrown instanceof Error && typeof thrown.stack === 'string' ? thrown.stack : ''
+        const frame = stack
+            .split( '\n' )
+            .find( ( line ) => line.includes( 'file://' ) )
+        if( frame === undefined ) { return { 'code': crashCode } }
+        const owner = Object
+            .keys( owners )
+            .find( ( file ) => frame.includes( `/src/${ file }:` ) )
+        return { 'code': owner === undefined ? crashCode : owners[ owner ] }
     }
 }
 

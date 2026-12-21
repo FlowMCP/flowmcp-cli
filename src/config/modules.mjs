@@ -53,5 +53,16 @@ const moduleClasses = {
     'Workflow': { 'moduleClass': Workflow, 'crashCode': 'WFL-E099' }
 }
 
+const crashOwners = {
+    'helpers/GradingContext.mjs': 'GRA-E099',
+    'helpers/Schemas.mjs': 'SCH-E099',
+    'managers/CodeManager.mjs': 'COD-E099',
+    'workflow/Benchmarks.mjs': 'BEN-E099',
+    'workflow/LoginKinds.mjs': 'OAU-E099',
+    'workflow/OAuth.mjs': 'OAU-E099',
+    'workflow/Redactor.mjs': 'RED-E099',
+    'workflow/Tokens.mjs': 'TOK-E099'
+}
 
-export { moduleClasses }
+
+export { moduleClasses, crashOwners }

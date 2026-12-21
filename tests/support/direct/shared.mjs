@@ -1,7 +1,7 @@
 import { appConfig } from '../../../src/config/app.mjs'
 import { codes } from '../../../src/config/codes.mjs'
 import { commandConfig } from '../../../src/config/commands.mjs'
-import { moduleClasses } from '../../../src/config/modules.mjs'
+import { crashOwners, moduleClasses } from '../../../src/config/modules.mjs'
 import { texts } from '../../../src/config/texts.mjs'
 import { CodeManager } from '../../../src/managers/CodeManager.mjs'
 import { CommandManager } from '../../../src/managers/CommandManager.mjs'
@@ -72,7 +72,7 @@ const chain = ( { handlers, classes, codeManager } ) => {
         .create( { 'config': commandConfig, codeManager, cliName } )
     if( s2 === false ) { return { 'status': false, 'error': e2, 'executionManager': null } }
     const { status: s3, error: e3, handlerManager } = HandlerManager
-        .create( { 'handlerConfig': handlers, 'moduleClasses': classes, commandManager, codeManager, environmentManager, 'progress': silent, 'lines': silent } )
+        .create( { 'handlerConfig': handlers, 'moduleClasses': classes, crashOwners, commandManager, codeManager, environmentManager, 'progress': silent, 'lines': silent } )
     if( s3 === false ) { return { 'status': false, 'error': e3, 'executionManager': null } }
     const { executionManager } = ExecutionManager
         .create( { commandManager, handlerManager, codeManager } )
