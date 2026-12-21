@@ -828,7 +828,12 @@ const calls = {
         const notObject = startWith( { 'given': [], 'input': 'sample' } )
         const unknownKey = runProcess( { home, cwd, 'argv': [ 'workflow', 'start', 'benchmark:sample/flow', '--input', '{"text":"sample","hash":"abc1234","type":"calibration"}', '--input-stdin', 'other', '--session', sessionId ], 'input': 'sample' } )
         const notPiped = await run( [ 'workflow', 'start', 'benchmark:sample/flow', '--input', '{"hash":"abc1234","type":"calibration"}', '--input-stdin', 'text', '--session', sessionId ] )
+        const slowPipe = `{ sleep 1; printf 'sample text from a slow pipe'; } | "${ process.execPath }" "${ cliEntry }" workflow start benchmark:sample/flow --input '{"hash":"abc9999","type":"calibration"}' --input-stdin text --session ${ sessionId } --foreground`
+        const { stdout: slowOut } = spawnSync( '/bin/sh', [ '-c', slowPipe ], { cwd, 'env': Object.assign( {}, process.env, { 'HOME': home } ), 'encoding': 'utf8' } )
+        const slow = JSON.parse( slowOut )
+        observe( { 'entries': slow.codes } )
         return verdict( { 'checks': [
+            [ slow.status === true && slow.result.output.text === 'sample text from a slow pipe', `slow pipe: ${ JSON.stringify( slow.codes ) }` ],
             [ piped.status === true && piped.output.text === 'sample text from stdin', `piped: ${ JSON.stringify( piped.codes ) }` ],
             [ codes( twice ) === 'WFL-E010' && JSON.stringify( twice.codes ).includes( 'in --input and in --input-stdin' ), `given twice: ${ JSON.stringify( twice.codes ) }` ],
             [ codes( empty ) === 'WFL-E010' && JSON.stringify( empty.codes ).includes( 'is empty' ), `empty: ${ JSON.stringify( empty.codes ) }` ],

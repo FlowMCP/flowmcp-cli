@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { homedir } from 'node:os'
+import { isatty } from 'node:tty'
 
 import packageJson from '../package.json' with { 'type': 'json' }
 
@@ -17,7 +18,7 @@ const main = async () => {
         'cli': { 'name': cliName, 'version': packageJson.version },
         'cwd': process.cwd(),
         'home': homedir(),
-        'stdin': process.stdin.isTTY === true ? 'terminal' : 'piped',
+        'stdin': isatty( 0 ) ? 'terminal' : 'piped',
         'variables': process.env
     }
     ExecutionManager
