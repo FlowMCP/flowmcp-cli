@@ -489,7 +489,9 @@ const calls = {
         const done = await started
         const shown = await run( [ 'workflow', 'status', runId ] )
         const result = await run( [ 'workflow', 'result', runId ] )
+        const tasks = stateOf( { home, runId } ).tasks
         return verdict( { 'checks': [
+            [ tasks.one.prompt.includes( 'as the first sample reader sees it' ) && tasks.two.prompt.includes( 'as sky itself sees it' ), `prompts per call: ${ JSON.stringify( [ tasks.one.prompt, tasks.two.prompt ] ) }` ],
             [ codes( noSession ) === 'WFL-E011', `no session: ${ codes( noSession ) }` ],
             [ codes( wrongInput ) === 'WFL-E010', `wrong input: ${ codes( wrongInput ) }` ],
             [ codes( notObject ) === 'WFL-E010', `input not an object: ${ codes( notObject ) }` ],

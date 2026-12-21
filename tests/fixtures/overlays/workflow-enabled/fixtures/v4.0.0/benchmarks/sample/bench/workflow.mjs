@@ -21,13 +21,13 @@ export const workflow = {
             id: 'ask', kind: 'subagents', progress: 'lines', resumable: true,
             verification: { checks: [ 'prompt-as-declared', 'protocol-as-expected', 'submit-from-same-agent' ] },
             task: {
-                template: 'Name the colour of {{input:item}}.',
+                template: 'Name the colour of {{input:item}} as {{param:who}} sees it.',
                 answer: { type: 'object', properties: { colour: { type: 'string' } }, required: [ 'colour' ] },
                 compareField: 'colour'
             },
             calls: [
-                { id: 'one', params: {}, expect: {}, timeoutMinutes: 1 },
-                { id: 'two', params: {}, expect: {}, timeoutMinutes: 1 }
+                { id: 'one', params: { who: 'the first sample reader' }, expect: {}, timeoutMinutes: 1 },
+                { id: 'two', params: { who: '{{input:item}} itself' }, expect: {}, timeoutMinutes: 1 }
             ]
         },
         {

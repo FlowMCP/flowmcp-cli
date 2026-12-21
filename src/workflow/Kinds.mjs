@@ -106,17 +106,27 @@ class Kinds {
 
 
     static async subagents( { context } ) {
-        const { step, definition, state } = context
-        const { value: rendered, missing } = context
-            .resolve( { 'value': step[ 'task' ][ 'template' ] } )
-        if( missing.length > 0 ) { return Kinds.#fail( { 'code': 'WFL-E022', 'values': { 'step': step[ 'id' ], 'references': missing.join( ', ' ) } } ) }
-        const verification = definition[ 'header' ][ 'verification' ]
-        const tasks = step[ 'calls' ]
+        const { step, definition, state, scope } = context
+        const renderings = step[ 'calls' ]
             .map( ( call ) => {
+                const { value: params, missing: paramsMissing } = References
+                    .resolve( { 'value': call[ 'params' ], scope } )
+                const callScope = Object
+                    .assign( {}, scope, { 'param': params } )
+                const { value: rendered, missing: templateMissing } = References
+                    .resolve( { 'value': step[ 'task' ][ 'template' ], 'scope': callScope } )
+                return { call, params, rendered, 'missing': paramsMissing.concat( templateMissing ) }
+            } )
+        const missing = renderings
+            .flatMap( ( item ) => item.missing )
+        if( missing.length > 0 ) { return Kinds.#fail( { 'code': 'WFL-E022', 'values': { 'step': step[ 'id' ], 'references': Array.from( new Set( missing ) ).join( ', ' ) } } ) }
+        const verification = definition[ 'header' ][ 'verification' ]
+        const tasks = renderings
+            .map( ( { call, params, rendered } ) => {
                 const key = `${ definition[ 'header' ][ 'name' ] }-${ context.runId }-${ call[ 'id' ] }`
                 const { prompt } = Kinds
                     .#prompt( { key, rendered, 'answer': step[ 'task' ][ 'answer' ], 'runId': context.runId, 'callId': call[ 'id' ], verification } )
-                return { 'callId': call[ 'id' ], key, prompt, 'step': step[ 'id' ], 'params': call[ 'params' ], 'expect': call[ 'expect' ], 'timeoutMinutes': call[ 'timeoutMinutes' ], 'status': 'pending', 'actionId': null, 'deadline': null, 'answer': null }
+                return { 'callId': call[ 'id' ], key, prompt, 'step': step[ 'id' ], params, 'expect': call[ 'expect' ], 'timeoutMinutes': call[ 'timeoutMinutes' ], 'status': 'pending', 'actionId': null, 'deadline': null, 'answer': null }
             } )
         tasks
             .forEach( ( task ) => { state[ 'tasks' ][ task.callId ] = task } )
