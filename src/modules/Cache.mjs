@@ -5,12 +5,12 @@ class Cache {
     static #profile = 'cache'
     static #metaKeys = [ 'expiresAt', 'fetchedAt', 'size', 'ttl' ]
     #environmentManager
-    #errorManager
+    #codeManager
 
 
-    constructor( { errorManager, environmentManager } ) {
+    constructor( { codeManager, environmentManager } ) {
         this.#environmentManager = environmentManager
-        this.#errorManager = errorManager
+        this.#codeManager = codeManager
         Object.freeze( this )
     }
 
@@ -18,20 +18,20 @@ class Cache {
     clear( { namespace } ) {
         const { status, errors, removed } = this.#environmentManager
             .remove( { 'profile': Cache.#profile, 'folder': namespace } )
-        if( status === false ) { return { 'result': { errors, 'messages': [], 'status': false } } }
+        if( status === false ) { return { 'result': { 'codes': errors, 'status': false } } }
         if( namespace === null ) {
-            const { text } = this.#errorManager
-                .message( { 'key': 'cache.clearedAll', 'values': {} } )
-            return { 'result': { 'messages': [ text ], 'status': true } }
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'CCH-S001', 'values': {} } )
+            return { 'result': { 'codes': [ entry ], 'status': true } }
         }
         if( removed === false ) {
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'CCH-002', 'values': { namespace } } )
-            return { 'result': { 'errors': [ entry ], 'messages': [], 'status': false } }
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'CCH-E002', 'values': { namespace } } )
+            return { 'result': { 'codes': [ entry ], 'status': false } }
         }
-        const { text } = this.#errorManager
-            .message( { 'key': 'cache.cleared', 'values': { namespace } } )
-        return { 'result': { 'messages': [ text ], 'status': true } }
+        const { entry } = this.#codeManager
+            .entry( { 'code': 'CCH-S007', 'values': { namespace } } )
+        return { 'result': { 'codes': [ entry ], 'status': true } }
     }
 
 
@@ -42,7 +42,7 @@ class Cache {
             .display( { path } )
         const { status, errors, files } = this.#environmentManager
             .list( { 'profile': Cache.#profile, 'folder': null } )
-        if( status === false ) { return { 'result': { errors, 'messages': [], 'status': false } } }
+        if( status === false ) { return { 'result': { 'codes': errors, 'status': false } } }
         const now = Date.now()
         const read = files
             .map( ( file ) => {
@@ -55,13 +55,13 @@ class Cache {
         const skipped = read
             .filter( ( item ) => item.skipped !== null )
             .map( ( item ) => item.skipped )
-        const { messages } = this.#statusMessages( { entries, skipped } )
+        const { codes } = this.#statusCodes( { entries, skipped } )
         const totalSize = entries
             .reduce( ( sum, entry ) => {
                 const next = sum + entry.size
                 return next
             }, 0 )
-        const result = { cacheDir, entries, messages, 'status': true, 'totalEntries': entries.length, totalSize }
+        const result = { cacheDir, codes, entries, 'status': true, 'totalEntries': entries.length, totalSize }
         return { result }
     }
 
@@ -70,16 +70,16 @@ class Cache {
         const { status, errors, content } = this.#environmentManager
             .read( { 'profile': Cache.#profile, 'file': file.name } )
         if( status === false ) {
-            const { text } = this.#errorManager
-                .message( { 'key': 'cache.skippedUnreadable', 'values': { 'key': file.name, 'reason': errors[ 0 ].text } } )
-            return { 'entry': null, 'skipped': text }
+            const { entry } = this.#codeManager
+                .wrap( { 'code': 'CCH-W004', 'values': { 'key': file.name }, 'cause': errors[ 0 ] } )
+            return { 'entry': null, 'skipped': entry }
         }
         const { meta } = Cache
             .#metaOf( { content } )
         if( meta === null ) {
-            const { text } = this.#errorManager
-                .message( { 'key': 'cache.skippedNoMeta', 'values': { 'key': file.name } } )
-            return { 'entry': null, 'skipped': text }
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'CCH-W005', 'values': { 'key': file.name } } )
+            return { 'entry': null, 'skipped': entry }
         }
         const { expired } = CacheEntry
             .isExpired( { meta, now } )
@@ -88,13 +88,14 @@ class Cache {
     }
 
 
-    #statusMessages( { entries, skipped } ) {
-        if( entries.length > 0 || skipped.length > 0 ) {
-            return { 'messages': skipped }
-        }
-        const { text } = this.#errorManager
-            .message( { 'key': 'cache.empty', 'values': {} } )
-        return { 'messages': [ text ] }
+    #statusCodes( { entries, skipped } ) {
+        const empty = entries.length === 0 && skipped.length === 0
+        const notes = empty
+            ? [ this.#codeManager.entry( { 'code': 'CCH-I006', 'values': {} } ).entry ]
+            : skipped
+        const { entry: success } = this.#codeManager
+            .entry( { 'code': 'CCH-S003', 'values': { 'count': entries.length } } )
+        return { 'codes': notes.concat( [ success ] ) }
     }
 
 

@@ -3,43 +3,43 @@ import { Guard } from '../helpers/Guard.mjs'
 
 class HandlerManager {
     static #sections = [ 'handlers', 'hints', 'requirementChecks', 'valueSources' ]
-    static #crashCodes = { 'handlers': 'CMD-080', 'hints': 'CMD-081', 'requirementChecks': 'CMD-082', 'valueSources': 'CMD-083' }
-    static #entryKeys = [ 'code', 'fix', 'severity', 'text' ]
+    static #crashCodes = { 'handlers': 'CMD-E080', 'hints': 'CMD-E081', 'requirementChecks': 'CMD-E082', 'valueSources': 'CMD-E083' }
+    static #entryKeys = [ 'code', 'kind', 'text', 'fix', 'cause' ]
     static #outputNeeds = { 'interactive': [], 'json': [], 'jsonWithSummary': [ 'summary' ], 'text': [ 'text' ], 'textUnlessJson': [] }
-    static #usedCodes = [ 'CMD-054', 'CMD-055', 'CMD-059', 'CMD-060', 'CMD-062', 'CMD-065', 'CMD-066', 'CMD-069', 'CMD-080', 'CMD-081', 'CMD-082', 'CMD-083', 'CMD-084' ]
+    static #usedCodes = [ 'CMD-E054', 'CMD-E055', 'CMD-E059', 'CMD-E060', 'CMD-E062', 'CMD-E065', 'CMD-E066', 'CMD-E069', 'CMD-E080', 'CMD-E081', 'CMD-E082', 'CMD-E083', 'CMD-E084' ]
     #config
     #modules
     #commandManager
-    #errorManager
+    #codeManager
     #environmentManager
     #cliName
 
 
-    constructor( { handlerConfig, modules, commandManager, errorManager, environmentManager, cliName } ) {
+    constructor( { handlerConfig, modules, commandManager, codeManager, environmentManager, cliName } ) {
         this.#config = handlerConfig
         this.#modules = modules
         this.#commandManager = commandManager
-        this.#errorManager = errorManager
+        this.#codeManager = codeManager
         this.#environmentManager = environmentManager
         this.#cliName = cliName
         Object.freeze( this )
     }
 
 
-    static create( { handlerConfig, moduleClasses, commandManager, errorManager, environmentManager, progress, lines } ) {
+    static create( { handlerConfig, moduleClasses, commandManager, codeManager, environmentManager, progress, lines } ) {
         const catalog = commandManager.catalog()
         const { modules, findings: moduleFindings } = HandlerManager
-            .#createModules( { moduleClasses, errorManager, environmentManager, progress, lines } )
+            .#createModules( { moduleClasses, codeManager, environmentManager, progress, lines } )
         if( moduleFindings.length > 0 ) {
-            const { error } = errorManager.answer( { 'findings': moduleFindings, 'notes': [] } )
+            const { error } = codeManager.answer( { 'findings': moduleFindings, 'notes': [] } )
             return { 'status': false, error, 'handlerManager': null }
         }
         const { view } = HandlerManager
-            .#strict( { 'values': modules, 'label': 'modules', errorManager } )
-        const handlerManager = new HandlerManager( { handlerConfig, 'modules': view, commandManager, errorManager, environmentManager, 'cliName': catalog.cliName } )
+            .#strict( { 'values': modules, 'label': 'modules', codeManager } )
+        const handlerManager = new HandlerManager( { handlerConfig, 'modules': view, commandManager, codeManager, environmentManager, 'cliName': catalog.cliName } )
         const { findings } = handlerManager.#checkAgainst( { catalog } )
         if( findings.length > 0 ) {
-            const { error } = errorManager.answer( { findings, 'notes': [] } )
+            const { error } = codeManager.answer( { findings, 'notes': [] } )
             return { 'status': false, error, 'handlerManager': null }
         }
         return { 'status': true, 'error': null, handlerManager }
@@ -54,11 +54,12 @@ class HandlerManager {
             'payload': { 'args': explain.args, 'context': this.#context( { 'withHelp': false } ) }
         } )
         if( status === false ) {
-            return { 'status': false, 'error': Object.assign( {}, filled, { 'messages': filled.messages.concat( hintError.messages ) } ) }
+            return { 'status': false, 'error': Object.assign( {}, filled, { 'codes': filled.codes.concat( hintError.codes ) } ) }
         }
-        const noteTexts = response.notes
-            .map( ( note ) => this.#errorManager.text( note ).text )
-        const explained = Object.assign( {}, filled, { 'hint': response.hint, 'messages': filled.messages.concat( noteTexts ) } )
+        const noteEntries = response.notes
+            .map( ( note ) => this.#codeManager.entry( note ).entry )
+        const result = response.hint === null ? null : { 'hint': response.hint }
+        const explained = Object.assign( {}, filled, { 'codes': filled.codes.concat( noteEntries ), result } )
         return { 'status': false, 'error': explained }
     }
 
@@ -101,7 +102,7 @@ class HandlerManager {
         const { problems } = HandlerManager
             .#checkAnswer( { kind, output, response } )
         if( problems.length > 0 ) {
-            const { error } = this.#errorManager.answer( { 'findings': [ { 'code': 'CMD-084', 'values': { kind, name, 'problems': problems.join( '; ' ) } } ], 'notes': [] } )
+            const { error } = this.#codeManager.answer( { 'findings': [ { 'code': 'CMD-E084', 'values': { kind, name, 'problems': problems.join( '; ' ) } } ], 'notes': [] } )
             return { 'status': false, error, 'response': null }
         }
         return { 'status': true, 'error': null, response }
@@ -112,7 +113,7 @@ class HandlerManager {
         const isEnvelope = typeof thrown === 'object' && Object.hasOwn( thrown, 'answer' )
         if( isEnvelope ) { return { 'status': false, 'error': thrown.answer, 'response': null } }
         const reason = thrown instanceof Error ? thrown.message : String( thrown )
-        const { error } = this.#errorManager.answer( { 'findings': [ { 'code': HandlerManager.#crashCodes[ kind ], 'values': { name, reason } } ], 'notes': [] } )
+        const { error } = this.#codeManager.answer( { 'findings': [ { 'code': HandlerManager.#crashCodes[ kind ], 'values': { name, reason } } ], 'notes': [] } )
         return { 'status': false, error, 'response': null }
     }
 
@@ -128,7 +129,7 @@ class HandlerManager {
         const pairs = await Promise
             .all( pairCalls )
         const marker = 'Example: '
-        const errors = error.errors
+        const codes = error.codes
             .map( ( entry ) => {
                 const cut = entry.fix === null ? -1 : entry.fix.lastIndexOf( marker )
                 if( cut === -1 ) { return entry }
@@ -138,7 +139,7 @@ class HandlerManager {
                 return Object
                     .assign( {}, entry, { 'fix': head + example } )
             } )
-        return { 'error': Object.assign( {}, error, { errors } ) }
+        return { 'error': Object.assign( {}, error, { codes } ) }
     }
 
 
@@ -170,9 +171,7 @@ class HandlerManager {
 
 
     #sourceFailure( { errors } ) {
-        const messages = errors
-            .map( ( entry ) => entry.text )
-        return { 'error': { 'defaults': {}, errors, 'hint': null, messages, 'status': false } }
+        return { 'error': { 'status': false, 'codes': errors, 'result': null } }
     }
 
 
@@ -184,7 +183,7 @@ class HandlerManager {
                 const { status, error, response } = await this.#invoke( { 'kind': 'requirementChecks', 'name': requirement.key, 'output': null, 'payload': { 'context': this.#context( { 'withHelp': false } ) } } )
                 if( status === false ) { return { error } }
                 if( response.ok === true ) { return null }
-                return this.#errorManager.answer( { 'findings': [ { 'code': requirement.code, 'values': {} } ], 'notes': [] } )
+                return this.#codeManager.answer( { 'findings': [ { 'code': requirement.code, 'values': {} } ], 'notes': [] } )
             }, Promise.resolve( null ) )
         if( outcome === null ) { return { 'status': true, 'error': null } }
         return { 'status': false, 'error': outcome.error }
@@ -193,32 +192,32 @@ class HandlerManager {
 
     #checkAgainst( { catalog } ) {
         const codeFindings = HandlerManager.#usedCodes
-            .filter( ( code ) => this.#errorManager.has( { code } ).known === false )
-            .map( ( code ) => ( { 'code': 'ERR-001', 'values': { code } } ) )
+            .filter( ( code ) => this.#codeManager.has( { code } ).known === false )
+            .map( ( code ) => ( { 'code': 'COD-E001', 'values': { code } } ) )
         const sections = Object
             .keys( this.#config )
         if( sections.join( ',' ) !== HandlerManager.#sections.join( ',' ) ) {
             const found = sections.length === 0 ? 'nothing' : sections.join( ', ' )
-            return { 'findings': codeFindings.concat( [ { 'code': 'CMD-066', 'values': { 'path': 'handlerConfig', 'expected': HandlerManager.#sections.join( ', ' ), found } } ] ) }
+            return { 'findings': codeFindings.concat( [ { 'code': 'CMD-E066', 'values': { 'path': 'handlerConfig', 'expected': HandlerManager.#sections.join( ', ' ), found } } ] ) }
         }
         const { handlers, hints, requirementChecks, valueSources } = this.#config
         const handlerKeys = Object
             .keys( handlers )
         const withoutHandler = catalog.runnable
             .filter( ( path ) => handlerKeys.includes( path ) === false )
-            .map( ( path ) => ( { 'code': 'CMD-054', 'values': { path } } ) )
+            .map( ( path ) => ( { 'code': 'CMD-E054', 'values': { path } } ) )
         const withoutNode = handlerKeys
             .filter( ( path ) => catalog.runnable.includes( path ) === false )
-            .map( ( path ) => ( { 'code': 'CMD-055', 'values': { path } } ) )
+            .map( ( path ) => ( { 'code': 'CMD-E055', 'values': { path } } ) )
         const hintFindings = catalog.hints
             .filter( ( { hint } ) => Object.hasOwn( hints, hint ) === false )
-            .map( ( { hint, path } ) => ( { 'code': 'CMD-059', 'values': { hint, path } } ) )
+            .map( ( { hint, path } ) => ( { 'code': 'CMD-E059', 'values': { hint, path } } ) )
         const sourceFindings = catalog.sources
             .filter( ( { source } ) => Object.hasOwn( valueSources, source ) === false )
-            .map( ( { base, source, type } ) => ( { 'code': 'CMD-062', 'values': { type, base, source } } ) )
+            .map( ( { base, source, type } ) => ( { 'code': 'CMD-E062', 'values': { type, base, source } } ) )
         const requirementFindings = catalog.requirements
             .filter( ( { requirement } ) => Object.hasOwn( requirementChecks, requirement ) === false )
-            .map( ( { requirement, path } ) => ( { 'code': 'CMD-065', 'values': { requirement, path } } ) )
+            .map( ( { requirement, path } ) => ( { 'code': 'CMD-E065', 'values': { requirement, path } } ) )
         return { 'findings': [ codeFindings, withoutHandler, withoutNode, hintFindings, sourceFindings, requirementFindings ].flat() }
     }
 
@@ -250,7 +249,7 @@ class HandlerManager {
                 [ typeof response.ok !== 'boolean', 'ok must be true or false' ]
             ],
             'valueSources': () => [
-                [ Array.isArray( response.errors ) === false || response.errors.some( ( entry ) => HandlerManager.#keyList( { 'value': entry } ).keys !== 'code,fix,severity,text' ), 'errors must be an array of { code, fix, severity, text }' ],
+                [ Array.isArray( response.errors ) === false || response.errors.some( ( entry ) => HandlerManager.#keyList( { 'value': entry } ).keys !== HandlerManager.#entryKeys.join( ',' ) ), `errors must be an array of { ${ HandlerManager.#entryKeys.join( ', ' ) } }` ],
                 [ Array.isArray( response.values ) === false || response.values.some( ( value ) => typeof value !== 'string' ), 'values must be an array of strings' ]
             ]
         }
@@ -270,38 +269,41 @@ class HandlerManager {
             [ isText( text ) === false, 'text must be a string or null' ]
         ]
         if( isObject( result ) === false ) { return textRules.concat( [ [ true, 'result must be an object' ] ], outputRules ) }
-        const hasErrors = Object
-            .hasOwn( result, 'errors' )
         const expectedEntry = HandlerManager.#entryKeys
             .join( ',' )
-        const entriesValid = hasErrors && Array.isArray( result.errors ) && result.errors.length > 0 && result.errors
+        const codes = Array.isArray( result[ 'codes' ] ) ? result[ 'codes' ] : null
+        const entriesValid = codes !== null && codes
             .every( ( entry ) => HandlerManager.#keyList( { 'value': entry } ).keys === expectedEntry )
+        const kinds = entriesValid === true
+            ? codes.map( ( entry ) => entry.kind )
+            : []
         const resultRules = [
             [ typeof result[ 'status' ] !== 'boolean', 'result.status must be true or false' ],
-            [ Array.isArray( result[ 'messages' ] ) === false, 'result.messages must be an array' ],
-            [ Object.hasOwn( result, 'defaults' ), 'result.defaults is set by the command manager, not by the handler' ],
-            [ result[ 'status' ] === true && hasErrors, 'result.errors is only allowed with status false' ],
-            [ result[ 'status' ] === false && entriesValid === false, 'with status false, result.errors must be a non-empty array of { code, fix, severity, text }' ]
+            [ entriesValid === false, `result.codes must be an array of { ${ HandlerManager.#entryKeys.join( ', ' ) } }` ],
+            [ [ 'errors', 'messages', 'defaults', 'hint', 'result' ].some( ( key ) => Object.hasOwn( result, key ) ), 'result must not carry errors, messages, defaults, hint or result' ],
+            [ result[ 'status' ] === true && kinds.includes( 'E' ), 'with status true, result.codes must not carry a code of kind E' ],
+            [ result[ 'status' ] === true && entriesValid === true && kinds.includes( 'S' ) === false, 'with status true, result.codes must carry at least one success code (kind S)' ],
+            [ result[ 'status' ] === false && entriesValid === true && kinds.includes( 'E' ) === false, 'with status false, result.codes must carry at least one code of kind E' ]
         ]
         return textRules.concat( resultRules, outputRules )
     }
 
 
-    static #createModules( { moduleClasses, errorManager, environmentManager, progress, lines } ) {
+    static #createModules( { moduleClasses, codeManager, environmentManager, progress, lines } ) {
         const created = Object
             .entries( moduleClasses )
             .map( ( [ className, { moduleClass, crashCode } ] ) => {
                 const key = className.charAt( 0 ).toLowerCase() + className.slice( 1 )
-                if( errorManager.has( { 'code': crashCode } ).known === false ) {
-                    return { key, 'instance': null, 'finding': { 'code': 'ERR-001', 'values': { 'code': crashCode } } }
+                if( codeManager.has( { 'code': crashCode } ).known === false ) {
+                    return { key, 'instance': null, 'finding': { 'code': 'COD-E001', 'values': { 'code': crashCode } } }
                 }
                 try {
-                    const plain = new moduleClass( { errorManager, environmentManager, progress, lines } )
+                    const plain = new moduleClass( { codeManager, environmentManager, progress, lines } )
                     const { instance } = Guard
-                        .wrap( { 'target': plain, crashCode, errorManager } )
+                        .wrap( { 'target': plain, crashCode, codeManager } )
                     return { key, instance, 'finding': null }
                 } catch( error ) {
-                    return { key, 'instance': null, 'finding': { 'code': 'CMD-069', 'values': { 'name': className, 'reason': error.message } } }
+                    return { key, 'instance': null, 'finding': { 'code': 'CMD-E069', 'values': { 'name': className, 'reason': error.message } } }
                 }
             } )
         const modulePairs = created
@@ -315,7 +317,7 @@ class HandlerManager {
     }
 
 
-    static #strict( { values, label, errorManager } ) {
+    static #strict( { values, label, codeManager } ) {
         const copy = Object
             .assign( {}, values )
         const frozen = Object
@@ -327,7 +329,7 @@ class HandlerManager {
                 const available = Object
                     .keys( target )
                     .join( ', ' )
-                errorManager.fail( { 'findings': [ { 'code': 'CMD-060', 'values': { 'name': String( name ), label, available } } ] } )
+                codeManager.fail( { 'findings': [ { 'code': 'CMD-E060', 'values': { 'name': String( name ), label, available } } ] } )
             }
         } )
         return { view }

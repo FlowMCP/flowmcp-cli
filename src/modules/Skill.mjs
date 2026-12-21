@@ -8,16 +8,16 @@ class Skill {
     static #toolVariants = [ 'call', 'description', 'meta', 'parameters', 'test' ]
     static #namePattern = /^[a-zA-Z][a-zA-Z0-9_-]*$/
     #environmentManager
-    #errorManager
+    #codeManager
     #schemas
     #skills
 
 
-    constructor( { errorManager, environmentManager } ) {
+    constructor( { codeManager, environmentManager } ) {
         this.#environmentManager = environmentManager
-        this.#errorManager = errorManager
-        this.#schemas = new Schemas( { errorManager, environmentManager } )
-        this.#skills = new Skills( { errorManager, 'schemas': this.#schemas } )
+        this.#codeManager = codeManager
+        this.#schemas = new Schemas( { codeManager, environmentManager } )
+        this.#skills = new Skills( { codeManager, 'schemas': this.#schemas } )
         Object.freeze( this )
     }
 
@@ -66,41 +66,43 @@ class Skill {
     async skillShow( { ref } ) {
         const { sourceName, namespace, skillName } = Skill
             .#parseRef( { ref } )
-        const { status, errors, skills, messages } = await this.#skills
+        const { status, errors, skills, notes } = await this.#skills
             .collect()
-        if( status === false ) { return { 'result': { errors, 'messages': [], 'status': false } } }
+        if( status === false ) { return { 'result': { 'codes': errors, 'status': false } } }
         const inScope = ( entry ) => entry.namespace === namespace && ( sourceName === null || entry.source === sourceName )
         const scopeSkills = skills
             .filter( inScope )
-        const scopeMessages = messages
+        const scopeNotes = notes
             .filter( inScope )
-            .map( ( message ) => message.text )
+            .map( ( note ) => note.entry )
         if( scopeSkills.length === 0 ) {
             const where = sourceName === null ? `namespace '${ namespace }'` : `namespace '${ namespace }' of source '${ sourceName }'`
-            return this.#fail( { 'code': 'SKC-008', 'values': { where }, 'messages': scopeMessages } )
+            return this.#fail( { 'code': 'SKC-E008', 'values': { where }, 'notes': scopeNotes } )
         }
-        if( skillName === null ) { return this.#listing( { namespace, scopeSkills, scopeMessages } ) }
+        if( skillName === null ) { return this.#listing( { namespace, scopeSkills, scopeNotes } ) }
         const matches = scopeSkills
             .filter( ( entry ) => entry.name === skillName )
         if( matches.length === 0 ) {
             const available = scopeSkills
                 .map( ( entry ) => entry.name )
                 .join( ', ' )
-            return this.#fail( { 'code': 'SKC-009', 'values': { 'skill': skillName, namespace, available }, 'messages': scopeMessages } )
+            return this.#fail( { 'code': 'SKC-E009', 'values': { 'skill': skillName, namespace, available }, 'notes': scopeNotes } )
         }
         if( matches.length > 1 ) {
             const choices = matches
                 .map( ( entry ) => `${ entry.source }:${ namespace }/skill/${ skillName }` )
                 .join( ', ' )
-            return this.#fail( { 'code': 'SKC-010', 'values': { 'skill': `${ namespace }/skill/${ skillName }`, 'count': matches.length, choices }, 'messages': scopeMessages } )
+            return this.#fail( { 'code': 'SKC-E010', 'values': { 'skill': `${ namespace }/skill/${ skillName }`, 'count': matches.length, choices }, 'notes': scopeNotes } )
         }
         const [ match ] = matches
         const { skill } = match
-        const { tools, prefill, messages: toolMessages } = await this
+        const { tools, prefill, notes: toolNotes } = await this
             .#resolveTools( { match } )
+        const { entry: success } = this.#codeManager
+            .entry( { 'code': 'SKC-S014', 'values': { 'skill': `${ namespace }/skill/${ skillName }` } } )
         const result = {
-            'content': skill[ 'content' ], 'description': skill[ 'description' ], 'file': match.file, 'id': `${ namespace }/skill/${ skillName }`,
-            'input': Array.isArray( skill[ 'input' ] ) ? skill[ 'input' ] : [], 'messages': scopeMessages.concat( toolMessages ), 'name': skillName,
+            'codes': scopeNotes.concat( toolNotes, [ success ] ), 'content': skill[ 'content' ], 'description': skill[ 'description' ], 'file': match.file, 'id': `${ namespace }/skill/${ skillName }`,
+            'input': Array.isArray( skill[ 'input' ] ) ? skill[ 'input' ] : [], 'name': skillName,
             namespace, 'output': skill[ 'output' ], prefill, 'requires': skill[ 'requires' ] === undefined ? {} : skill[ 'requires' ],
             'source': match.source, 'status': true, tools, 'type': skill[ 'type' ], 'whenToUse': skill[ 'whenToUse' ]
         }
@@ -108,14 +110,14 @@ class Skill {
     }
 
 
-    #fail( { code, values, messages } ) {
-        const { entry } = this.#errorManager
+    #fail( { code, values, notes } ) {
+        const { entry } = this.#codeManager
             .entry( { code, values } )
-        return { 'result': { 'errors': [ entry ], messages, 'status': false } }
+        return { 'result': { 'codes': notes.concat( [ entry ] ), 'status': false } }
     }
 
 
-    #listing( { namespace, scopeSkills, scopeMessages } ) {
+    #listing( { namespace, scopeSkills, scopeNotes } ) {
         const { name: cliName } = this.#environmentManager
             .cli()
         const names = scopeSkills
@@ -126,7 +128,9 @@ class Skill {
                 const prefix = shared === true ? `${ entry.source }:` : ''
                 return { 'description': entry.skill[ 'description' ], 'name': entry.name, 'show': `${ cliName } skill show ${ prefix }${ namespace }/skill/${ entry.name }`, 'source': entry.source, 'whenToUse': entry.skill[ 'whenToUse' ] }
             } )
-        return { 'result': { 'messages': scopeMessages, namespace, 'skillCount': listed.length, 'skills': listed, 'status': true } }
+        const { entry: success } = this.#codeManager
+            .entry( { 'code': 'SKC-S015', 'values': { namespace, 'count': listed.length } } )
+        return { 'result': { 'codes': scopeNotes.concat( [ success ] ), namespace, 'skillCount': listed.length, 'skills': listed, 'status': true } }
     }
 
 
@@ -151,14 +155,14 @@ class Skill {
             .filter( ( name ) => name !== null )
             .concat( [ folder ] )
             .filter( ( name, index, all ) => all.indexOf( name ) === index )
-        const { index, messages: indexMessages } = await this
+        const { index, notes: indexNotes } = await this
             .#toolIndex( { source, folders } )
         const lookups = refs
             .concat( prefillEntries.map( ( entry ) => entry[ 'tool' ] ) )
             .map( ( ref ) => {
-                const { toolName, problem, message } = this
+                const { toolName, problem, note } = this
                     .#lookup( { ref, index, folder, skillFile } )
-                return { message, problem, ref, toolName }
+                return { note, problem, ref, toolName }
             } )
         const found = ( ref ) => lookups.find( ( item ) => item.ref === ref )
         const tools = refs
@@ -176,10 +180,10 @@ class Skill {
                 const call = toolName === null ? null : `${ cliName } call ${ toolName } '${ JSON.stringify( params ) }'`
                 return problem === null ? { call, params, tool, toolName } : { call, params, problem, tool, toolName }
             } )
-        const messages = indexMessages
-            .concat( lookups.map( ( item ) => item.message ) )
-            .filter( ( message, position, all ) => message !== null && all.indexOf( message ) === position )
-        return { tools, prefill, messages }
+        const notes = indexNotes
+            .concat( lookups.map( ( item ) => item.note ) )
+            .filter( ( note, position, all ) => note !== null && all.findIndex( ( other ) => other !== null && other.text === note.text ) === position )
+        return { tools, prefill, notes }
     }
 
 
@@ -193,22 +197,22 @@ class Skill {
         const useOwn = own.length > 0 || routeName === null
         const candidates = useOwn === true ? own : unique( index.filter( ( entry ) => entry.namespace === namespace && entry.routeName === routeName ) )
         const scope = useOwn === true ? `folder '${ folder }'` : `namespace '${ namespace }'`
-        if( candidates.length === 1 ) { return { 'toolName': candidates[ 0 ], 'problem': null, 'message': null } }
+        if( candidates.length === 1 ) { return { 'toolName': candidates[ 0 ], 'problem': null, 'note': null } }
         if( candidates.length === 0 ) {
-            const { text } = this.#errorManager
-                .text( { 'code': 'SKC-011', 'values': { 'file': skillFile, ref, scope } } )
-            return { 'toolName': null, 'problem': 'not found (SKC-011)', 'message': text }
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'SKC-W011', 'values': { 'file': skillFile, ref, scope } } )
+            return { 'toolName': null, 'problem': `not found (${ entry.code })`, 'note': entry }
         }
-        const { text } = this.#errorManager
-            .text( { 'code': 'SKC-012', 'values': { 'file': skillFile, ref, 'candidates': candidates.join( ', ' ) } } )
-        return { 'toolName': null, 'problem': `ambiguous: ${ candidates.join( ', ' ) } (SKC-012)`, 'message': text }
+        const { entry } = this.#codeManager
+            .entry( { 'code': 'SKC-W012', 'values': { 'file': skillFile, ref, 'candidates': candidates.join( ', ' ) } } )
+        return { 'toolName': null, 'problem': `ambiguous: ${ candidates.join( ', ' ) } (${ entry.code })`, 'note': entry }
     }
 
 
     async #toolIndex( { source, folders } ) {
         const { status, errors, sources } = this.#schemas
             .sources()
-        if( status === false ) { return { 'index': [], 'messages': errors.map( ( entry ) => entry.text ) } }
+        if( status === false ) { return { 'index': [], 'notes': errors.map( ( cause ) => this.#codeManager.wrap( { 'code': 'SKC-W013', 'values': { 'ref': 'schemaFolders' }, cause } ).entry ) } }
         const own = sources
             .find( ( entry ) => entry.name === source )
         const entries = ( own === undefined ? [] : own.schemas )
@@ -218,9 +222,9 @@ class Skill {
                 const { status: loaded, errors: loadErrors, main } = await this.#schemas
                     .load( { 'filePath': entry.filePath, 'bustCache': false } )
                 if( loaded === false ) {
-                    const { text } = this.#errorManager
-                        .text( { 'code': 'SKC-013', 'values': { 'ref': entry.ref, 'reason': loadErrors[ 0 ].text } } )
-                    return { 'index': done.index, 'messages': done.messages.concat( [ text ] ) }
+                    const { entry: note } = this.#codeManager
+                        .wrap( { 'code': 'SKC-W013', 'values': { 'ref': entry.ref }, 'cause': loadErrors[ 0 ] } )
+                    return { 'index': done.index, 'notes': done.notes.concat( [ note ] ) }
                 }
                 const folder = entry.file.slice( 0, entry.file.indexOf( '/' ) )
                 const items = Object
@@ -230,8 +234,8 @@ class Skill {
                             .buildToolName( { routeName, 'namespace': main[ 'namespace' ] } )
                         return { folder, 'namespace': main[ 'namespace' ], routeName, toolName }
                     } )
-                return { 'index': done.index.concat( items ), 'messages': done.messages }
-            } ), Promise.resolve( { 'index': [], 'messages': [] } ) )
+                return { 'index': done.index.concat( items ), 'notes': done.notes }
+            } ), Promise.resolve( { 'index': [], 'notes': [] } ) )
         return collected
     }
 

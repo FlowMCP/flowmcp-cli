@@ -12,34 +12,34 @@ class CommandManager {
         'node': [ 'args', 'children', 'constraints', 'description', 'flags', 'help', 'output', 'requires' ],
         'help': [ 'aliases', 'deprecated', 'hidden', 'notes', 'section', 'tier' ],
         'constraints': [ 'exactlyOne', 'required' ],
-        'envelope': [ 'defaults', 'errors', 'hint', 'messages', 'status' ]
+        'envelope': [ 'codes', 'status' ]
     }
     static #baseTypes = [ 'boolean', 'csv', 'enum', 'integer', 'json', 'path', 'string' ]
     static #outputs = [ 'interactive', 'json', 'jsonWithSummary', 'text', 'textUnlessJson' ]
     static #usedCodes = [
-        'CMD-001', 'CMD-002', 'CMD-003', 'CMD-004', 'CMD-005', 'CMD-006', 'CMD-007', 'CMD-008', 'CMD-009', 'CMD-010',
-        'CMD-011', 'CMD-012', 'CMD-013', 'CMD-014', 'CMD-015', 'CMD-016', 'CMD-020', 'CMD-021', 'CMD-022', 'CMD-023',
-        'CMD-024', 'CMD-025', 'CMD-040', 'CMD-041', 'CMD-051', 'CMD-052', 'CMD-056', 'CMD-057', 'CMD-058', 'CMD-060',
-        'CMD-061', 'CMD-062', 'CMD-063', 'CMD-065', 'CMD-066', 'CMD-067', 'CMD-068'
+        'CMD-E001', 'CMD-E002', 'CMD-E003', 'CMD-E004', 'CMD-E005', 'CMD-E006', 'CMD-E007', 'CMD-E008', 'CMD-E009', 'CMD-E010',
+        'CMD-E011', 'CMD-E012', 'CMD-E013', 'CMD-E014', 'CMD-E015', 'CMD-E016', 'CMD-W020', 'CMD-E021', 'CMD-E022', 'CMD-E023',
+        'CMD-E024', 'CMD-E025', 'CMD-I040', 'CMD-I041', 'CMD-E051', 'CMD-E052', 'CMD-E056', 'CMD-E057', 'CMD-E058', 'CMD-E060',
+        'CMD-E061', 'CMD-E062', 'CMD-E063', 'CMD-E065', 'CMD-E066', 'CMD-E067', 'CMD-E068'
     ]
 
     #config
-    #errorManager
+    #codeManager
     #cliName
 
 
-    constructor( { config, errorManager, cliName } ) {
+    constructor( { config, codeManager, cliName } ) {
         this.#config = config
-        this.#errorManager = errorManager
+        this.#codeManager = codeManager
         this.#cliName = cliName
     }
 
 
-    static create( { config, errorManager, cliName } ) {
-        const commandManager = new CommandManager( { config, errorManager, cliName } )
+    static create( { config, codeManager, cliName } ) {
+        const commandManager = new CommandManager( { config, codeManager, cliName } )
         const { findings } = commandManager.#checkConfig()
         if( findings.length > 0 ) {
-            const { error } = errorManager.answer( { findings, 'notes': [] } )
+            const { error } = codeManager.answer( { findings, 'notes': [] } )
             return { 'status': false, error, 'commandManager': null }
         }
         return { 'status': true, 'error': null, commandManager }
@@ -61,19 +61,16 @@ class CommandManager {
         const { finding } = CommandManager
             .#notAllowed( { 'name': field.name, value, allowed, 'runtime': field.spec.listAllowed } )
         const { finding: full, examples } = this.#withContext( { 'finding': Object.assign( {}, finding, { field } ), 'path': field.path, 'node': field.node } )
-        const { error } = this.#errorManager.answer( { 'findings': [ { 'code': full.code, 'values': full.values } ], 'notes': [] } )
+        const { error } = this.#codeManager.answer( { 'findings': [ { 'code': full.code, 'values': full.values } ], 'notes': [] } )
         return { 'status': false, error, examples }
     }
 
 
     render( { input, response } ) {
-        const { response: enveloped } = this.#envelope( { response } )
-        const { response: reported } = this.#reportDefaults( { 'response': enveloped, 'defaults': input.defaults } )
-        const warnings = input.deprecated === null
-            ? []
-            : [ this.#errorManager.text( { 'code': 'CMD-020', 'values': { 'path': input.path.join( ' ' ), 'reason': input.deprecated } } ).text ]
-        const output = this.#render( { 'output': input.output, 'response': reported, 'flags': input.flags, warnings } )
-        return { output, 'result': reported.result }
+        const { notices } = this.#notices( { input } )
+        const { response: enveloped } = this.#envelope( { response, notices } )
+        const output = this.#render( { 'output': input.output, 'response': enveloped, 'flags': input.flags } )
+        return { output, 'result': enveloped.result }
     }
 
 
@@ -152,10 +149,10 @@ class CommandManager {
                 return `  --${ name.padEnd( 22 ) } ${ spec.description } ${ this.#ruleOrDefault( { spec } ).text }`
             } )
         const requires = node.requires
-            .map( ( key ) => `  ${ key.padEnd( 24 ) } ${ this.#errorManager.fill( { 'template': this.#config.requirements[ key ].description, 'values': {}, 'label': `requirement ${ key }` } ).text }` )
+            .map( ( key ) => `  ${ key.padEnd( 24 ) } ${ this.#codeManager.fill( { 'template': this.#config.requirements[ key ].description, 'values': {}, 'label': `requirement ${ key }` } ).text }` )
         const notes = node.help.notes
             .map( ( key ) => this.#config.notes[ key ]
-                .map( ( line ) => `  ${ this.#errorManager.fill( { 'template': line, 'values': {}, 'label': `note ${ key }` } ).text }` )
+                .map( ( line ) => `  ${ this.#codeManager.fill( { 'template': line, 'values': {}, 'label': `note ${ key }` } ).text }` )
                 .join( '\n' ) )
         const blocks = [
             [ `Usage: ${ usage }`, '', node.description ],
@@ -205,9 +202,9 @@ class CommandManager {
         const { suggestion } = CommandManager
             .#closest( { 'word': first, candidates } )
         const call = suggestion === null
-            ? { 'code': 'CMD-001', 'values': { 'command': first } }
-            : { 'code': 'CMD-021', 'values': { 'command': first, suggestion } }
-        const { error } = this.#errorManager.answer( { 'findings': [ { 'code': call.code, 'values': call.values } ], 'notes': [] } )
+            ? { 'code': 'CMD-E001', 'values': { 'command': first } }
+            : { 'code': 'CMD-E021', 'values': { 'command': first, suggestion } }
+        const { error } = this.#codeManager.answer( { 'findings': [ { 'code': call.code, 'values': call.values } ], 'notes': [] } )
         return { 'status': false, error, 'node': null, 'path': null, 'rest': null }
     }
 
@@ -229,11 +226,11 @@ class CommandManager {
         const { suggestion } = CommandManager
             .#closest( { 'word': next, 'candidates': Object.keys( node.children ) } )
         const call = next === undefined
-            ? { 'code': 'CMD-003', 'values': { 'path': path.join( ' ' ), available } }
+            ? { 'code': 'CMD-E003', 'values': { 'path': path.join( ' ' ), available } }
             : suggestion === null
-                ? { 'code': 'CMD-002', 'values': { 'sub': next, 'path': path.join( ' ' ), available } }
-                : { 'code': 'CMD-022', 'values': { 'sub': next, 'path': path.join( ' ' ), suggestion } }
-        const { error } = this.#errorManager.answer( { 'findings': [ { 'code': call.code, 'values': call.values } ], 'notes': [] } )
+                ? { 'code': 'CMD-E002', 'values': { 'sub': next, 'path': path.join( ' ' ), available } }
+                : { 'code': 'CMD-E022', 'values': { 'sub': next, 'path': path.join( ' ' ), suggestion } }
+        const { error } = this.#codeManager.answer( { 'findings': [ { 'code': call.code, 'values': call.values } ], 'notes': [] } )
         return { 'status': false, error, 'node': null, 'path': null, 'rest': null }
     }
 
@@ -259,11 +256,11 @@ class CommandManager {
                 const { suggestion } = CommandManager
                     .#closest( { 'word': name, 'candidates': accepted } )
                 return suggestion === null
-                    ? { 'code': 'CMD-006', 'values': { 'flag': name, 'path': pathText, 'accepted': accepted.map( ( item ) => `--${ item }` ).join( ', ' ) }, 'arg': null, 'field': null, 'given': null }
-                    : { 'code': 'CMD-023', 'values': { 'flag': name, 'path': pathText, suggestion }, 'arg': null, 'field': null, 'given': null }
+                    ? { 'code': 'CMD-E006', 'values': { 'flag': name, 'path': pathText, 'accepted': accepted.map( ( item ) => `--${ item }` ).join( ', ' ) }, 'arg': null, 'field': null, 'given': null }
+                    : { 'code': 'CMD-E023', 'values': { 'flag': name, 'path': pathText, suggestion }, 'arg': null, 'field': null, 'given': null }
             } )
         const extraFindings = extra.length > 0 && flagFindings.length === 0
-            ? [ { 'code': 'CMD-005', 'values': { 'extra': extra.join( ' ' ), usage }, 'arg': null, 'field': null, 'given': null } ]
+            ? [ { 'code': 'CMD-E005', 'values': { 'extra': extra.join( ' ' ), usage }, 'arg': null, 'field': null, 'given': null } ]
             : []
         const jsonIndex = specs.findIndex( ( spec ) => spec.type === 'json' )
         const swapped = specs
@@ -271,13 +268,13 @@ class CommandManager {
             .find( ( spec, index ) => typeof rest[ index ] === 'string' && /^\s*[[{]/.test( rest[ index ] ) )
         const swapFindings = swapped === undefined
             ? []
-            : [ { 'code': 'CMD-015', 'values': { 'arg': swapped.name, 'jsonArg': specs[ jsonIndex ].name, usage }, 'arg': specs[ jsonIndex ].name, 'field': null, 'given': { [ swapped.name ]: rest[ jsonIndex ] } } ]
+            : [ { 'code': 'CMD-E015', 'values': { 'arg': swapped.name, 'jsonArg': specs[ jsonIndex ].name, usage }, 'arg': specs[ jsonIndex ].name, 'field': null, 'given': { [ swapped.name ]: rest[ jsonIndex ] } } ]
         const argResults = specs
             .map( ( spec, index ) => {
                 const raw = spec.variadic === true ? rest.slice( index ) : rest[ index ]
                 const missing = raw === undefined || ( Array.isArray( raw ) === true && raw.length === 0 )
                 if( missing === true && spec.required === true ) {
-                    return { 'name': spec.name, 'value': null, 'defaulted': false, 'findings': [ { 'code': 'CMD-004', 'values': { 'arg': spec.name, usage }, 'arg': spec.name, 'field': null, 'given': null } ] }
+                    return { 'name': spec.name, 'value': null, 'defaulted': false, 'findings': [ { 'code': 'CMD-E004', 'values': { 'arg': spec.name, usage }, 'arg': spec.name, 'field': null, 'given': null } ] }
                 }
                 if( missing === true ) { return { 'name': spec.name, 'value': spec.default, 'defaulted': true, 'findings': [] } }
                 const { value, findings } = this.#convert( { 'name': spec.name, spec, raw } )
@@ -291,7 +288,7 @@ class CommandManager {
                 const raw = values[ name ]
                 if( raw === undefined ) { return { name, 'value': spec.default, 'defaulted': true, 'findings': [] } }
                 if( spec.type !== 'boolean' && raw === true ) {
-                    return { name, 'value': null, 'defaulted': false, 'findings': [ { 'code': 'CMD-007', 'values': { 'flag': name }, 'arg': null, 'field': null, 'given': null } ] }
+                    return { name, 'value': null, 'defaulted': false, 'findings': [ { 'code': 'CMD-E007', 'values': { 'flag': name }, 'arg': null, 'field': null, 'given': null } ] }
                 }
                 const { value, findings } = this.#convert( { 'name': `--${ name }`, spec, raw } )
                 const marked = findings
@@ -321,7 +318,7 @@ class CommandManager {
             const given = first.given !== null ? first.given : validArgs
             const contexts = findings
                 .map( ( item ) => this.#withContext( { 'finding': item, path, node } ) )
-            const { error } = this.#errorManager.answer( { 'findings': contexts.map( ( { finding } ) => finding ), 'notes': [] } )
+            const { error } = this.#codeManager.answer( { 'findings': contexts.map( ( { finding } ) => finding ), 'notes': [] } )
             const examples = contexts
                 .map( ( item ) => item.examples )
                 .flat()
@@ -372,14 +369,14 @@ class CommandManager {
         if( type === 'boolean' ) { return ok( raw === true ) }
         if( type === 'integer' ) {
             const number = Number( raw )
-            if( Number.isInteger( number ) === false ) { return fail( 'CMD-008', { name, 'value': raw } ) }
-            if( number < spec.min ) { return fail( 'CMD-012', { name, 'value': number } ) }
-            if( number > spec.max ) { return fail( 'CMD-016', { name, 'value': number } ) }
+            if( Number.isInteger( number ) === false ) { return fail( 'CMD-E008', { name, 'value': raw } ) }
+            if( number < spec.min ) { return fail( 'CMD-E012', { name, 'value': number } ) }
+            if( number > spec.max ) { return fail( 'CMD-E016', { name, 'value': number } ) }
             return ok( number )
         }
         if( type === 'json' ) {
             try { return ok( JSON.parse( raw ) ) }
-            catch { return fail( 'CMD-010', { name, 'value': raw } ) }
+            catch { return fail( 'CMD-E010', { name, 'value': raw } ) }
         }
         if( type === 'enum' ) {
             if( spec.values.includes( raw ) === true ) { return ok( raw ) }
@@ -395,7 +392,7 @@ class CommandManager {
                 .#notAllowed( { name, 'value': bad[ 0 ], 'allowed': spec.values, 'runtime': false } )
             return { 'value': null, 'findings': [ finding ] }
         }
-        if( spec.pattern !== null && new RegExp( spec.pattern ).test( raw ) === false ) { return fail( 'CMD-011', { name, 'value': raw } ) }
+        if( spec.pattern !== null && new RegExp( spec.pattern ).test( raw ) === false ) { return fail( 'CMD-E011', { name, 'value': raw } ) }
         return ok( raw )
     }
 
@@ -404,10 +401,10 @@ class CommandManager {
         const isSet = ( name ) => flags[ name ] !== this.#config.flags[ name ].default
         const required = node.constraints.required
             .filter( ( name ) => isSet( name ) === false )
-            .map( ( flag ) => ( { 'code': 'CMD-013', 'values': { flag, 'path': pathText }, 'arg': null, 'field': null, 'given': null } ) )
+            .map( ( flag ) => ( { 'code': 'CMD-E013', 'values': { flag, 'path': pathText }, 'arg': null, 'field': null, 'given': null } ) )
         const exactlyOne = node.constraints.exactlyOne
             .filter( ( group ) => group.filter( ( name ) => isSet( name ) ).length !== 1 )
-            .map( ( group ) => ( { 'code': 'CMD-014', 'values': { 'flags': group.map( ( name ) => `--${ name }` ).join( ' | ' ), 'path': pathText }, 'arg': null, 'field': null, 'given': null } ) )
+            .map( ( group ) => ( { 'code': 'CMD-E014', 'values': { 'flags': group.map( ( name ) => `--${ name }` ).join( ' | ' ), 'path': pathText }, 'arg': null, 'field': null, 'given': null } ) )
         return { 'findings': required.concat( exactlyOne ) }
     }
 
@@ -425,42 +422,46 @@ class CommandManager {
     }
 
 
-    #envelope( { response } ) {
+    #envelope( { response, notices } ) {
         const { result, summary, text } = response
-        const errors = Object.hasOwn( result, 'errors' ) ? result[ 'errors' ] : []
-        const hint = Object.hasOwn( result, 'hint' ) ? result[ 'hint' ] : null
-        const fixed = { 'defaults': {}, errors, hint, 'messages': result[ 'messages' ], 'status': result[ 'status' ] }
         const own = Object
             .entries( result )
             .filter( ( [ key ] ) => CommandManager.#shapes.envelope.includes( key ) === false )
         const payload = Object
             .fromEntries( own )
-        return { 'response': { 'result': Object.assign( fixed, payload ), summary, text } }
+        const answer = { 'status': result[ 'status' ], 'codes': notices.concat( result[ 'codes' ] ), 'result': payload }
+        return { 'response': { 'result': answer, summary, text } }
     }
 
 
-    #reportDefaults( { response, defaults } ) {
+    #notices( { input } ) {
         const entries = Object
-            .entries( defaults )
+            .entries( input.defaults )
         const listOf = ( items ) => items
             .map( ( [ name, value ] ) => `${ name }=${ JSON.stringify( value ) }` )
             .join( ', ' )
         const applied = entries.filter( ( [ , value ] ) => value !== null )
         const empty = entries.filter( ( [ , value ] ) => value === null )
-        const notices = [ [ 'CMD-040', applied ], [ 'CMD-041', empty ] ]
+        const deprecated = input.deprecated === null
+            ? []
+            : [ { 'code': 'CMD-W020', 'values': { 'path': input.path.join( ' ' ), 'reason': input.deprecated } } ]
+        const defaults = [ [ 'CMD-I040', applied ], [ 'CMD-I041', empty ] ]
             .filter( ( [ , items ] ) => items.length > 0 )
-            .map( ( [ code, items ] ) => this.#errorManager.text( { code, 'values': { 'list': listOf( items ) } } ).text )
-        const { result, summary, text } = response
-        const reported = Object.assign( {}, result, { defaults, 'messages': result[ 'messages' ].concat( notices ) } )
-        return { 'response': { 'result': reported, summary, text } }
+            .map( ( [ code, items ] ) => ( { code, 'values': { 'list': listOf( items ) } } ) )
+        const notices = deprecated
+            .concat( defaults )
+            .map( ( finding ) => this.#codeManager.entry( finding ).entry )
+        return { notices }
     }
 
 
-    #render( { output, response, flags, warnings } ) {
+    #render( { output, response, flags } ) {
         const { result, text, summary } = response
-        const { exitCode } = this.#errorManager.exitCode( { 'failed': result[ 'status' ] === false } )
+        const { exitCode } = this.#codeManager.exitCode( { 'failed': result[ 'status' ] === false } )
         const asJson = ( value ) => JSON.stringify( value, null, 4 ) + '\n'
-        const { messages } = result
+        const messages = result[ 'codes' ]
+            .filter( ( entry ) => entry.kind !== 'S' )
+            .map( ( entry ) => entry.text )
         const isOn = ( name ) => name in flags && flags[ name ] === true
         const silent = isOn( 'quiet' ) || isOn( 'json' )
         const byMode = {
@@ -473,7 +474,7 @@ class CommandManager {
                 : { 'stdout': asJson( result ), 'stderr': [] }
         }
         const { stdout, stderr } = byMode[ output ]()
-        return { stdout, 'stderr': warnings.concat( stderr ).map( ( line ) => `${ line }\n` ).join( '' ), exitCode }
+        return { stdout, 'stderr': stderr.map( ( line ) => `${ line }\n` ).join( '' ), exitCode }
     }
 
 
@@ -534,13 +535,13 @@ class CommandManager {
             .map( ( requirement ) => requirement.code )
         const codeFindings = CommandManager.#usedCodes
             .concat( requirementCodes )
-            .filter( ( code ) => this.#errorManager.has( { code } ).known === false )
-            .map( ( code ) => ( { 'code': 'ERR-001', 'values': { code } } ) )
+            .filter( ( code ) => this.#codeManager.has( { code } ).known === false )
+            .map( ( code ) => ( { 'code': 'COD-E001', 'values': { code } } ) )
         const typeFindings = Object
             .entries( types )
             .filter( ( [ , type ] ) => CommandManager.#baseTypes.includes( type.base ) === false
                 || ( type.valuesFrom !== null && typeof type.listAllowed !== 'boolean' ) )
-            .map( ( [ name, type ] ) => ( { 'code': 'CMD-062', 'values': { 'type': name, 'base': String( type.base ), 'source': String( type.valuesFrom !== null ? type.valuesFrom : type.exampleFrom ) } } ) )
+            .map( ( [ name, type ] ) => ( { 'code': 'CMD-E062', 'values': { 'type': name, 'base': String( type.base ), 'source': String( type.valuesFrom !== null ? type.valuesFrom : type.exampleFrom ) } } ) )
         const flagEntries = Object
             .entries( flags )
             .map( ( [ name, entry ] ) => [ `flags.${ name }`, entry ] )
@@ -549,14 +550,14 @@ class CommandManager {
             .map( ( [ name, entry ] ) => [ `args.${ name }`, entry ] )
             .concat( flagEntries )
             .filter( ( [ , entry ] ) => known.includes( entry.type ) === false )
-            .map( ( [ path, entry ] ) => ( { 'code': 'CMD-061', 'values': { 'type': String( entry.type ), path } } ) )
+            .map( ( [ path, entry ] ) => ( { 'code': 'CMD-E061', 'values': { 'type': String( entry.type ), path } } ) )
         const rangeFindings = Object
             .entries( flags )
             .filter( ( [ , flag ] ) => known.includes( flag.type ) === true )
             .map( ( [ name, flag ] ) => [ name, this.#resolveSpec( { name, 'entry': flag } ).spec ] )
             .filter( ( [ , spec ] ) => spec.type === 'integer' )
             .filter( ( [ , spec ] ) => Number.isInteger( spec.min ) === false || Number.isInteger( spec.max ) === false || spec.min > spec.max || ( spec.default !== null && ( spec.default < spec.min || spec.default > spec.max ) ) )
-            .map( ( [ name, spec ] ) => ( { 'code': 'CMD-063', 'values': { name, 'min': String( spec.min ), 'max': String( spec.max ), 'value': String( spec.default ) } } ) )
+            .map( ( [ name, spec ] ) => ( { 'code': 'CMD-E063', 'values': { name, 'min': String( spec.min ), 'max': String( spec.max ), 'value': String( spec.default ) } } ) )
         const nodeFindings = Object
             .entries( tree )
             .map( ( [ name, node ] ) => this.#checkNode( { node, 'path': [ name ], args, flags, notes, requirements } ).findings )
@@ -574,25 +575,25 @@ class CommandManager {
         if( innerShape.length > 0 ) { return { 'findings': innerShape } }
         const descriptionFindings = typeof node.description === 'string' && node.description.length > 0
             ? []
-            : [ { 'code': 'CMD-051', 'values': { 'path': pathText } } ]
+            : [ { 'code': 'CMD-E051', 'values': { 'path': pathText } } ]
         const flagFindings = node.flags
             .concat( node.constraints.required, node.constraints.exactlyOne.flat() )
             .filter( ( flag ) => Object.hasOwn( flags, flag ) === false )
-            .map( ( flag ) => ( { 'code': 'CMD-052', 'values': { flag, 'path': pathText } } ) )
+            .map( ( flag ) => ( { 'code': 'CMD-E052', 'values': { flag, 'path': pathText } } ) )
         const argFindings = node.args
             .filter( ( name ) => Object.hasOwn( args, name ) === false )
-            .map( ( name ) => ( { 'code': 'CMD-067', 'values': { name, 'path': pathText } } ) )
+            .map( ( name ) => ( { 'code': 'CMD-E067', 'values': { name, 'path': pathText } } ) )
         const requirementFindings = node.requires
             .filter( ( key ) => Object.hasOwn( requirements, key ) === false )
-            .map( ( key ) => ( { 'code': 'CMD-065', 'values': { 'requirement': key, 'path': pathText } } ) )
+            .map( ( key ) => ( { 'code': 'CMD-E065', 'values': { 'requirement': key, 'path': pathText } } ) )
         const noteFindings = node.help.notes
             .filter( ( note ) => Object.hasOwn( notes, note ) === false )
-            .map( ( note ) => ( { 'code': 'CMD-057', 'values': { note, 'path': pathText } } ) )
+            .map( ( note ) => ( { 'code': 'CMD-E057', 'values': { note, 'path': pathText } } ) )
         const outputFindings = node.output === null || CommandManager.#outputs.includes( node.output ) === true
             ? []
-            : [ { 'code': 'CMD-058', 'values': { 'output': node.output, 'path': pathText } } ]
+            : [ { 'code': 'CMD-E058', 'values': { 'output': node.output, 'path': pathText } } ]
         const groupFindings = node.output === null && Object.keys( node.children ).length === 0
-            ? [ { 'code': 'CMD-068', 'values': { 'path': pathText } } ]
+            ? [ { 'code': 'CMD-E068', 'values': { 'path': pathText } } ]
             : []
         const childFindings = Object
             .entries( node.children )
@@ -604,7 +605,7 @@ class CommandManager {
             .flat()
         const aliasFindings = names
             .filter( ( name, index ) => names.indexOf( name ) !== index )
-            .map( ( name ) => ( { 'code': 'CMD-056', 'values': { name, 'path': pathText } } ) )
+            .map( ( name ) => ( { 'code': 'CMD-E056', 'values': { name, 'path': pathText } } ) )
         return {
             'findings': [ descriptionFindings, flagFindings, argFindings, requirementFindings, noteFindings, outputFindings, groupFindings, aliasFindings, childFindings ].flat()
         }
@@ -635,7 +636,7 @@ class CommandManager {
         const found = isObject === true ? Object.keys( object ) : []
         const same = found.length === expected.length && found.every( ( key, index ) => key === expected[ index ] )
         if( same === true ) { return { 'findings': [] } }
-        return { 'findings': [ { 'code': 'CMD-066', 'values': { path, 'expected': expected.join( ', ' ), 'found': found.length === 0 ? 'nothing' : found.join( ', ' ) } } ] }
+        return { 'findings': [ { 'code': 'CMD-E066', 'values': { path, 'expected': expected.join( ', ' ), 'found': found.length === 0 ? 'nothing' : found.join( ', ' ) } } ] }
     }
 
 
@@ -680,7 +681,7 @@ class CommandManager {
 
 
     #withContext( { finding, path, node } ) {
-        const { names } = this.#errorManager.placeholders( { 'code': finding.code } )
+        const { names } = this.#codeManager.placeholders( { 'code': finding.code } )
         const field = finding.field
         const { example: commandExample, examples: argExamples } = this.#example( { path, node } )
         const { example: shownValue, source } = field === null
@@ -701,7 +702,7 @@ class CommandManager {
 
     #rule( { spec } ) {
         const template = spec.typeDescription
-        const { names } = this.#errorManager.placeholdersOf( { template } )
+        const { names } = this.#codeManager.placeholdersOf( { template } )
         const shownDefault = spec.default === null
             ? 'none'
             : Array.isArray( spec.default ) === true ? spec.default.join( ',' ) : String( spec.default )
@@ -714,7 +715,7 @@ class CommandManager {
             .map( ( key ) => [ key, available[ key ] ] )
         const values = Object
             .fromEntries( valuePairs )
-        return this.#errorManager.fill( { template, values, 'label': `type ${ spec.typeName }` } )
+        return this.#codeManager.fill( { template, values, 'label': `type ${ spec.typeName }` } )
     }
 
 
@@ -752,10 +753,10 @@ class CommandManager {
         const { suggestion } = CommandManager
             .#closest( { 'word': value, 'candidates': allowed } )
         const finding = suggestion !== null
-            ? { 'code': 'CMD-024', 'values': { name, value, suggestion } }
+            ? { 'code': 'CMD-E024', 'values': { name, value, suggestion } }
             : runtime === true
-                ? { 'code': 'CMD-025', 'values': { name, value, 'allowed': allowed.join( ', ' ) } }
-                : { 'code': 'CMD-009', 'values': { name, value } }
+                ? { 'code': 'CMD-E025', 'values': { name, value, 'allowed': allowed.join( ', ' ) } }
+                : { 'code': 'CMD-E009', 'values': { name, value } }
         return { finding }
     }
 
@@ -800,7 +801,7 @@ class CommandManager {
                 const available = Object
                     .keys( target )
                     .join( ', ' )
-                this.#errorManager.fail( { 'findings': [ { 'code': 'CMD-060', 'values': { 'name': String( name ), label, available } } ] } )
+                this.#codeManager.fail( { 'findings': [ { 'code': 'CMD-E060', 'values': { 'name': String( name ), label, available } } ] } )
             }
         } )
         return { view }

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { appConfig } from '../../src/config/app.mjs'
 import { CacheEntry } from '../../src/helpers/CacheEntry.mjs'
 import { EnvironmentManager } from '../../src/managers/EnvironmentManager.mjs'
-import { cli, createErrorManager } from './direct/shared.mjs'
+import { cli, createCodeManager } from './direct/shared.mjs'
 
 
 const makeHome = ( { config } ) => {
@@ -31,9 +31,9 @@ const thrownAnswer = ( { run } ) => {
 
 
 const environmentChecks = ( { check } ) => {
-    const { errorManager } = createErrorManager()
+    const { codeManager } = createCodeManager()
     const empty = makeHome( { 'config': null } )
-    const { status: s1, environmentManager: plain } = EnvironmentManager.create( { appConfig, errorManager, 'system': { cli, 'cwd': empty.cwd, 'home': empty.home, 'variables': {} } } )
+    const { status: s1, environmentManager: plain } = EnvironmentManager.create( { appConfig, codeManager, 'system': { cli, 'cwd': empty.cwd, 'home': empty.home, 'variables': {} } } )
     check( { 'label': 'no config file: create ok', 'ok': s1 === true } )
     check( { 'label': 'no config file: not initialized', 'ok': plain.isInitialized().initialized === false } )
     check( { 'label': 'globalFolder = home/.flowmcp', 'ok': plain.location( { 'name': 'globalFolder', 'override': null } ).path === join( empty.home, '.flowmcp' ) } )
@@ -41,12 +41,12 @@ const environmentChecks = ( { check } ) => {
     check( { 'label': 'setting absent = null', 'ok': plain.setting( { 'key': 'envPath' } ).value === null } )
     check( { 'label': 'workingFolder = cwd', 'ok': plain.workingFolder().path === empty.cwd } )
     const missing = plain.read( { 'profile': 'globalConfig', 'file': null } )
-    check( { 'label': 'read missing file -> ENV-008', 'ok': missing.status === false && missing.errors[ 0 ].code === 'ENV-008' } )
+    check( { 'label': 'read missing file -> ENV-E008', 'ok': missing.status === false && missing.errors[ 0 ].code === 'FMC:R-CLI:ENV-E008' } )
     check( { 'label': 'display hides home', 'ok': missing.errors[ 0 ].text.includes( empty.home ) === false } )
     check( { 'label': 'manager is frozen', 'ok': Object.isFrozen( plain ) } )
     const config = JSON.stringify( { 'initialized': '2026-12-20', 'gradingDataDir': 'my-grading', 'allowedLibrariesPath': '~/libs', 'schemaFolders': [ { 'name': 'a', 'path': '/data/schemas' } ] } )
     const full = makeHome( { config } )
-    const { status: s2, environmentManager: env } = EnvironmentManager.create( { appConfig, errorManager, 'system': { cli, 'cwd': full.cwd, 'home': full.home, 'variables': { 'FLOWMCP_RESOURCES': 'res', 'UNRELATED': 'x' } } } )
+    const { status: s2, environmentManager: env } = EnvironmentManager.create( { appConfig, codeManager, 'system': { cli, 'cwd': full.cwd, 'home': full.home, 'variables': { 'FLOWMCP_RESOURCES': 'res', 'UNRELATED': 'x' } } } )
     check( { 'label': 'valid config: create ok', 'ok': s2 === true } )
     check( { 'label': 'initialized', 'ok': env.isInitialized().initialized === true } )
     check( { 'label': 'setting relative to globalFolder', 'ok': env.location( { 'name': 'gradingData', 'override': null } ).path === join( full.home, '.flowmcp', 'my-grading' ) } )
@@ -59,32 +59,32 @@ const environmentChecks = ( { check } ) => {
     check( { 'label': 'not allowed outside', 'ok': env.allowed( { 'path': '/etc/passwd' } ).allowed === false } )
     check( { 'label': 'read globalConfig', 'ok': env.read( { 'profile': 'globalConfig', 'file': null } ).content.initialized === '2026-12-20' } )
     const { answer: a1 } = thrownAnswer( { 'run': () => env.setting( { 'key': 'nope' } ) } )
-    check( { 'label': 'unknown setting throws ENV-002', 'ok': a1 !== null && a1.errors[ 0 ].code === 'ENV-002' } )
+    check( { 'label': 'unknown setting throws ENV-E002', 'ok': a1 !== null && a1.codes[ 0 ].code === 'FMC:R-CLI:ENV-E002' } )
     const { answer: a2 } = thrownAnswer( { 'run': () => env.variable( { 'name': 'UNRELATED' } ) } )
-    check( { 'label': 'undeclared variable throws ENV-003', 'ok': a2 !== null && a2.errors[ 0 ].code === 'ENV-003' } )
+    check( { 'label': 'undeclared variable throws ENV-E003', 'ok': a2 !== null && a2.codes[ 0 ].code === 'FMC:R-CLI:ENV-E003' } )
     const { answer: a3 } = thrownAnswer( { 'run': () => env.location( { 'name': 'nope', 'override': null } ) } )
-    check( { 'label': 'unknown location throws ENV-005', 'ok': a3 !== null && a3.errors[ 0 ].code === 'ENV-005' } )
+    check( { 'label': 'unknown location throws ENV-E005', 'ok': a3 !== null && a3.codes[ 0 ].code === 'FMC:R-CLI:ENV-E005' } )
     const { answer: a4 } = thrownAnswer( { 'run': () => env.write( { 'profile': 'nope', 'file': null, 'content': {} } ) } )
-    check( { 'label': 'unknown profile throws ENV-009', 'ok': a4 !== null && a4.errors[ 0 ].code === 'ENV-009' } )
+    check( { 'label': 'unknown profile throws ENV-E009', 'ok': a4 !== null && a4.codes[ 0 ].code === 'FMC:R-CLI:ENV-E009' } )
     const written = env.write( { 'profile': 'gradingData', 'file': 'sample/state.json', 'content': { 'grade': 'A' } } )
     check( { 'label': 'write grading file in sub folder', 'ok': written.status === true && JSON.parse( readFileSync( written.path, 'utf8' ) ).grade === 'A' } )
     check( { 'label': 'read it back', 'ok': env.read( { 'profile': 'gradingData', 'file': 'sample/state.json' } ).content.grade === 'A' } )
     const escape = env.write( { 'profile': 'gradingData', 'file': '../../outside.json', 'content': {} } )
-    check( { 'label': 'path escape -> ENV-010', 'ok': escape.status === false && escape.errors[ 0 ].code === 'ENV-010' } )
+    check( { 'label': 'path escape -> ENV-E010', 'ok': escape.status === false && escape.errors[ 0 ].code === 'FMC:R-CLI:ENV-E010' } )
     const badName = env.write( { 'profile': 'gradingData', 'file': 'notes.txt', 'content': {} } )
-    check( { 'label': 'name outside pattern -> ENV-010', 'ok': badName.status === false && badName.errors[ 0 ].code === 'ENV-010' } )
+    check( { 'label': 'name outside pattern -> ENV-E010', 'ok': badName.status === false && badName.errors[ 0 ].code === 'FMC:R-CLI:ENV-E010' } )
     const fileForFixed = env.write( { 'profile': 'globalConfig', 'file': 'other.json', 'content': {} } )
-    check( { 'label': 'file name for a fixed file -> ENV-010', 'ok': fileForFixed.status === false && fileForFixed.errors[ 0 ].code === 'ENV-010' } )
+    check( { 'label': 'file name for a fixed file -> ENV-E010', 'ok': fileForFixed.status === false && fileForFixed.errors[ 0 ].code === 'FMC:R-CLI:ENV-E010' } )
     const wrongType = env.write( { 'profile': 'gradingData', 'file': 'x.json', 'content': 'text' } )
-    check( { 'label': 'text into json profile -> ENV-011', 'ok': wrongType.status === false && wrongType.errors[ 0 ].code === 'ENV-011' } )
+    check( { 'label': 'text into json profile -> ENV-E011', 'ok': wrongType.status === false && wrongType.errors[ 0 ].code === 'FMC:R-CLI:ENV-E011' } )
     const backup = env.write( { 'profile': 'envBackup', 'file': '2026-12-20T10-00-00.env', 'content': 'A=1\n' } )
     check( { 'label': 'write env backup', 'ok': backup.status === true } )
     const again = env.write( { 'profile': 'envBackup', 'file': '2026-12-20T10-00-00.env', 'content': 'A=2\n' } )
-    check( { 'label': 'no overwrite -> ENV-012', 'ok': again.status === false && again.errors[ 0 ].code === 'ENV-012' && readFileSync( backup.path, 'utf8' ) === 'A=1\n' } )
+    check( { 'label': 'no overwrite -> ENV-E012', 'ok': again.status === false && again.errors[ 0 ].code === 'FMC:R-CLI:ENV-E012' && readFileSync( backup.path, 'utf8' ) === 'A=1\n' } )
     const envFile = env.write( { 'profile': 'envFile', 'file': null, 'content': 'B=1\n' } )
     check( { 'label': 'env file written once', 'ok': envFile.status === true && existsSync( envFile.path ) } )
     const envAgain = env.write( { 'profile': 'envFile', 'file': null, 'content': 'B=2\n' } )
-    check( { 'label': 'env file never overwritten -> ENV-012', 'ok': envAgain.status === false && envAgain.errors[ 0 ].code === 'ENV-012' } )
+    check( { 'label': 'env file never overwritten -> ENV-E012', 'ok': envAgain.status === false && envAgain.errors[ 0 ].code === 'FMC:R-CLI:ENV-E012' } )
     check( { 'label': 'cli name and version from the start', 'ok': env.cli().name === 'flowmcp' && env.cli().version === '0.0.0-test' } )
     const noEnv = plain.serverParams( { 'required': [ 'B' ] } )
     check( { 'label': 'no .env at all -> no error, key missing', 'ok': noEnv.status === true && noEnv.missing.join( ',' ) === 'B' && noEnv.sources.global === null } )
@@ -105,9 +105,9 @@ const environmentChecks = ( { check } ) => {
     check( { 'label': 'list finds files in sub folders, sorted', 'ok': listed.files.map( ( f ) => f.name ).join( ',' ) === 'ns1/a.json,ns1/deep/b.json,ns2/c.json' } )
     check( { 'label': 'list one folder', 'ok': env.list( { 'profile': 'cache', 'folder': 'ns1' } ).files.length === 2 } )
     const badFolder = env.remove( { 'profile': 'cache', 'folder': '../x' } )
-    check( { 'label': 'remove with a path -> ENV-010', 'ok': badFolder.status === false && badFolder.errors[ 0 ].code === 'ENV-010' } )
+    check( { 'label': 'remove with a path -> ENV-E010', 'ok': badFolder.status === false && badFolder.errors[ 0 ].code === 'FMC:R-CLI:ENV-E010' } )
     const notAllowed = env.remove( { 'profile': 'envBackup', 'folder': null } )
-    check( { 'label': 'remove where the profile forbids it -> ENV-015', 'ok': notAllowed.status === false && notAllowed.errors[ 0 ].code === 'ENV-015' && existsSync( backup.path ) } )
+    check( { 'label': 'remove where the profile forbids it -> ENV-E015', 'ok': notAllowed.status === false && notAllowed.errors[ 0 ].code === 'FMC:R-CLI:ENV-E015' && existsSync( backup.path ) } )
     const removedOne = env.remove( { 'profile': 'cache', 'folder': 'ns1' } )
     check( { 'label': 'remove one folder', 'ok': removedOne.removed === true && env.list( { 'profile': 'cache', 'folder': null } ).files.length === 1 } )
     const removedNone = env.remove( { 'profile': 'cache', 'folder': 'ns1' } )
@@ -127,28 +127,28 @@ const environmentChecks = ( { check } ) => {
     writeFileSync( outsideFile, '{"keep":true}\n' )
     symlinkSync( outsideFile, join( full.home, '.flowmcp', 'my-grading', 'sample', 'linked.json' ) )
     const throughLink = env.write( { 'profile': 'gradingData', 'file': 'sample/linked.json', 'content': { 'keep': false } } )
-    check( { 'label': 'update through a link -> refused, target untouched', 'ok': throughLink.status === false && throughLink.errors[ 0 ].code === 'ENV-013' && readFileSync( outsideFile, 'utf8' ) === '{"keep":true}\n' } )
+    check( { 'label': 'update through a link -> refused, target untouched', 'ok': throughLink.status === false && throughLink.errors[ 0 ].code === 'FMC:R-CLI:ENV-E013' && readFileSync( outsideFile, 'utf8' ) === '{"keep":true}\n' } )
     const outsideFolder = mkdtempSync( join( tmpdir(), 'envm-outside-' ) )
     writeFileSync( join( outsideFolder, 'keep.json' ), '{}\n' )
     symlinkSync( outsideFolder, join( full.home, '.flowmcp', 'cache', 'linked' ) )
     const removeLink = env.remove( { 'profile': 'cache', 'folder': 'linked' } )
-    check( { 'label': 'remove a link -> refused, link target untouched', 'ok': removeLink.status === false && removeLink.errors[ 0 ].code === 'ENV-016' && existsSync( join( outsideFolder, 'keep.json' ) ) } )
+    check( { 'label': 'remove a link -> refused, link target untouched', 'ok': removeLink.status === false && removeLink.errors[ 0 ].code === 'FMC:R-CLI:ENV-E016' && existsSync( join( outsideFolder, 'keep.json' ) ) } )
     const resource1 = env.createResource( { 'origin': 'project', 'name': 'sample.db', 'basis': 'flowmcp', 'bytes': Buffer.from( 'first' ) } )
     const resource2 = env.createResource( { 'origin': 'project', 'name': 'sample.db', 'basis': 'flowmcp', 'bytes': Buffer.from( 'second' ) } )
-    check( { 'label': 'resource created once, second create -> ENV-012, content kept', 'ok': resource1.status === true && resource2.status === false && resource2.errors[ 0 ].code === 'ENV-012' && readFileSync( resource1.path, 'utf8' ) === 'first' } )
-    const brokenPlaceholders = EnvironmentManager.create( { 'appConfig': Object.assign( {}, appConfig, { 'envPlaceholders': [ 'TODO' ] } ), errorManager, 'system': { cli, 'cwd': full.cwd, 'home': full.home, 'variables': {} } } )
-    check( { 'label': 'placeholders not lower case -> ENV-018', 'ok': brokenPlaceholders.status === false && brokenPlaceholders.error.errors[ 0 ].code === 'ENV-018' } )
+    check( { 'label': 'resource created once, second create -> ENV-E012, content kept', 'ok': resource1.status === true && resource2.status === false && resource2.errors[ 0 ].code === 'FMC:R-CLI:ENV-E012' && readFileSync( resource1.path, 'utf8' ) === 'first' } )
+    const brokenPlaceholders = EnvironmentManager.create( { 'appConfig': Object.assign( {}, appConfig, { 'envPlaceholders': [ 'TODO' ] } ), codeManager, 'system': { cli, 'cwd': full.cwd, 'home': full.home, 'variables': {} } } )
+    check( { 'label': 'placeholders not lower case -> ENV-E018', 'ok': brokenPlaceholders.status === false && brokenPlaceholders.error.codes[ 0 ].code === 'FMC:R-CLI:ENV-E018' } )
     const first = CacheEntry.key( { 'namespace': 'ns', 'routeName': 'r', 'userParams': { 'b': 2, 'a': 1 } } ).key
     const second = CacheEntry.key( { 'namespace': 'ns', 'routeName': 'r', 'userParams': { 'a': 1, 'b': 2 } } ).key
     check( { 'label': 'CacheEntry.key ignores the order of params', 'ok': first === second && first.startsWith( 'ns/r/' ) } )
     const { entry: cached } = CacheEntry.create( { 'data': { 'x': 1 }, 'ttl': 60, 'now': 0 } )
     check( { 'label': 'CacheEntry expires after ttl', 'ok': CacheEntry.isExpired( { 'meta': cached.meta, 'now': 59000 } ).expired === false && CacheEntry.isExpired( { 'meta': cached.meta, 'now': 60000 } ).expired === true } )
     const brokenJson = makeHome( { 'config': '{ broken' } )
-    const { status: s3, error: e3 } = EnvironmentManager.create( { appConfig, errorManager, 'system': { cli, 'cwd': brokenJson.cwd, 'home': brokenJson.home, 'variables': {} } } )
-    check( { 'label': 'broken JSON -> ENV-001', 'ok': s3 === false && e3.errors[ 0 ].code === 'ENV-001' } )
+    const { status: s3, error: e3 } = EnvironmentManager.create( { appConfig, codeManager, 'system': { cli, 'cwd': brokenJson.cwd, 'home': brokenJson.home, 'variables': {} } } )
+    check( { 'label': 'broken JSON -> ENV-E001', 'ok': s3 === false && e3.codes[ 0 ].code === 'FMC:R-CLI:ENV-E001' } )
     const wrongTypes = makeHome( { 'config': JSON.stringify( { 'initialized': true, 'schemaFolders': 'x' } ) } )
-    const { status: s4, error: e4 } = EnvironmentManager.create( { appConfig, errorManager, 'system': { cli, 'cwd': wrongTypes.cwd, 'home': wrongTypes.home, 'variables': {} } } )
-    check( { 'label': 'wrong types -> ENV-004 twice', 'ok': s4 === false && e4.errors.length === 2 && e4.errors.every( ( e ) => e.code === 'ENV-004' ) } )
+    const { status: s4, error: e4 } = EnvironmentManager.create( { appConfig, codeManager, 'system': { cli, 'cwd': wrongTypes.cwd, 'home': wrongTypes.home, 'variables': {} } } )
+    check( { 'label': 'wrong types -> ENV-E004 twice', 'ok': s4 === false && e4.codes.length === 2 && e4.codes.every( ( e ) => e.code === 'FMC:R-CLI:ENV-E004' ) } )
     const brokenShape = {
         'envPlaceholders': [],
         'locations': {
@@ -160,8 +160,8 @@ const environmentChecks = ( { check } ) => {
         'settings': {},
         'variables': []
     }
-    const { status: s5, error: e5 } = EnvironmentManager.create( { 'appConfig': brokenShape, errorManager, 'system': { cli, 'cwd': '/tmp', 'home': '/tmp', 'variables': {} } } )
-    check( { 'label': 'cycle, unknown base, bad profiles -> ENV-007 and ENV-014', 'ok': s5 === false && e5.errors.map( ( e ) => e.code ).join( ',' ) === 'ENV-007,ENV-007,ENV-007,ENV-014,ENV-014' } )
+    const { status: s5, error: e5 } = EnvironmentManager.create( { 'appConfig': brokenShape, codeManager, 'system': { cli, 'cwd': '/tmp', 'home': '/tmp', 'variables': {} } } )
+    check( { 'label': 'cycle, unknown base, bad profiles -> ENV-E007 and ENV-E014', 'ok': s5 === false && e5.codes.map( ( e ) => e.code ).join( ',' ) === [ 'ENV-E007', 'ENV-E007', 'ENV-E007', 'ENV-E014', 'ENV-E014' ].map( ( code ) => `FMC:R-CLI:${ code }` ).join( ',' ) } )
     return { 'status': true }
 }
 

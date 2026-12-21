@@ -6,14 +6,14 @@ import { Tokens } from '../workflow/Tokens.mjs'
 
 class Doctor {
     #environmentManager
-    #errorManager
+    #codeManager
     #schemas
 
 
-    constructor( { errorManager, environmentManager } ) {
+    constructor( { codeManager, environmentManager } ) {
         this.#environmentManager = environmentManager
-        this.#errorManager = errorManager
-        this.#schemas = new Schemas( { errorManager, environmentManager } )
+        this.#codeManager = codeManager
+        this.#schemas = new Schemas( { codeManager, environmentManager } )
         Object.freeze( this )
     }
 
@@ -25,7 +25,7 @@ class Doctor {
             .loadAll()
         if( status === false ) {
             const { check: load } = this
-                .#check( { 'name': 'schema-load', 'severity': 'ERROR', 'ok': false, 'code': 'DOC-004', 'key': 'doctor.loadFailed', 'values': { 'reason': errors[ 0 ].text }, 'items': [] } )
+                .#check( { 'name': 'schema-load', 'kind': 'E', 'ok': false, 'code': 'DOC-E004', 'key': 'doctor.loadFailed', 'values': { 'reason': errors[ 0 ].text }, 'items': [] } )
             return this.#result( { 'checks': [ folders, load ], 'fix': null } )
         }
         const loaded = schemas
@@ -47,15 +47,15 @@ class Doctor {
 
 
     summary( { result } ) {
-        const mark = ( check ) => check.ok === true ? '✓' : check.severity === 'ERROR' ? '✗' : '–'
+        const mark = ( check ) => check.ok === true ? '✓' : check.kind === 'E' ? '✗' : '–'
         const lines = result.checks
             .map( ( check ) => {
                 const code = check.code === null ? '' : ` [${ check.code }]`
                 return `  ${ mark( check ) } ${ check.check }${ code }: ${ check.detail }`
             } )
-        const { text: head } = this.#errorManager
+        const { text: head } = this.#codeManager
             .message( { 'key': 'doctor.head', 'values': { 'cli': result.cli, 'verdict': result.status === true ? 'healthy' : 'has errors' } } )
-        const { text: foot } = this.#errorManager
+        const { text: foot } = this.#codeManager
             .message( { 'key': 'doctor.foot', 'values': { 'passed': result.counts.passed, 'checks': result.counts.checks, 'errors': result.counts.errors, 'info': result.counts.info } } )
         const fix = result.fix === null ? [] : [ `  → ${ result.fix }` ]
         const summary = [ '', head ]
@@ -65,10 +65,11 @@ class Doctor {
     }
 
 
-    #check( { name, severity, ok, code, key, values, items } ) {
-        const { text: detail } = this.#errorManager
+    #check( { name, kind, ok, code, key, values, items } ) {
+        const { text: detail } = this.#codeManager
             .message( { key, values } )
-        return { 'check': { 'check': name, 'code': ok === true ? null : code, detail, items, ok, severity } }
+        const shown = ok === true ? null : this.#codeManager.full( { code } ).code
+        return { 'check': { 'check': name, 'code': shown, detail, items, kind, ok } }
     }
 
 
@@ -82,7 +83,7 @@ class Doctor {
             .concat( binding.length > 0 ? [ { 'key': 'doctor.rebuildHint', 'values': { 'libraries': binding.join( ' ' ) } } ] : [] )
         const hints = wanted
             .map( ( { key, values } ) => {
-                const { text } = this.#errorManager
+                const { text } = this.#codeManager
                     .message( { key, values } )
                 return text
             } )
@@ -96,10 +97,10 @@ class Doctor {
         if( status === false ) {
             const items = errors
                 .map( ( entry ) => entry.text )
-            return this.#check( { 'name': 'config-single-source', 'severity': 'ERROR', 'ok': false, 'code': 'DOC-001', 'key': 'doctor.foldersInvalid', 'values': { 'count': items.length }, items } )
+            return this.#check( { 'name': 'config-single-source', 'kind': 'E', 'ok': false, 'code': 'DOC-E001', 'key': 'doctor.foldersInvalid', 'values': { 'count': items.length }, items } )
         }
         if( sources.length === 0 ) {
-            return this.#check( { 'name': 'config-single-source', 'severity': 'ERROR', 'ok': false, 'code': 'DOC-002', 'key': 'doctor.foldersEmpty', 'values': {}, 'items': [] } )
+            return this.#check( { 'name': 'config-single-source', 'kind': 'E', 'ok': false, 'code': 'DOC-E002', 'key': 'doctor.foldersEmpty', 'values': {}, 'items': [] } )
         }
         const missing = sources
             .filter( ( source ) => {
@@ -113,9 +114,9 @@ class Doctor {
                 return `${ source.name } -> ${ text }`
             } )
         if( missing.length > 0 ) {
-            return this.#check( { 'name': 'config-single-source', 'severity': 'ERROR', 'ok': false, 'code': 'DOC-003', 'key': 'doctor.foldersMissing', 'values': { 'count': missing.length }, 'items': missing } )
+            return this.#check( { 'name': 'config-single-source', 'kind': 'E', 'ok': false, 'code': 'DOC-E003', 'key': 'doctor.foldersMissing', 'values': { 'count': missing.length }, 'items': missing } )
         }
-        return this.#check( { 'name': 'config-single-source', 'severity': 'ERROR', 'ok': true, 'code': null, 'key': 'doctor.foldersOk', 'values': { 'count': sources.length }, 'items': [] } )
+        return this.#check( { 'name': 'config-single-source', 'kind': 'E', 'ok': true, 'code': null, 'key': 'doctor.foldersOk', 'values': { 'count': sources.length }, 'items': [] } )
     }
 
 
@@ -133,12 +134,12 @@ class Doctor {
         if( status === false ) {
             const items = errors
                 .map( ( entry ) => entry.text )
-            return this.#check( { 'name': 'key-coverage', 'severity': 'INFO', 'ok': false, 'code': 'DOC-008', 'key': 'doctor.keysUnreadable', 'values': {}, items } )
+            return this.#check( { 'name': 'key-coverage', 'kind': 'I', 'ok': false, 'code': 'DOC-I008', 'key': 'doctor.keysUnreadable', 'values': {}, items } )
         }
         if( missing.length > 0 ) {
-            return this.#check( { 'name': 'key-coverage', 'severity': 'INFO', 'ok': false, 'code': 'DOC-008', 'key': 'doctor.keysMissing', 'values': { 'missing': missing.length, 'total': required.length }, 'items': missing } )
+            return this.#check( { 'name': 'key-coverage', 'kind': 'I', 'ok': false, 'code': 'DOC-I008', 'key': 'doctor.keysMissing', 'values': { 'missing': missing.length, 'total': required.length }, 'items': missing } )
         }
-        return this.#check( { 'name': 'key-coverage', 'severity': 'INFO', 'ok': true, 'code': null, 'key': 'doctor.keysOk', 'values': { 'total': required.length }, 'items': [] } )
+        return this.#check( { 'name': 'key-coverage', 'kind': 'I', 'ok': true, 'code': null, 'key': 'doctor.keysOk', 'values': { 'total': required.length }, 'items': [] } )
     }
 
 
@@ -166,12 +167,12 @@ class Doctor {
         const binding = unique( probed.binding )
         if( probed.items.length === 0 ) {
             const { check } = this
-                .#check( { 'name': 'module-present', 'severity': 'ERROR', 'ok': true, 'code': null, 'key': 'doctor.librariesOk', 'values': {}, 'items': [] } )
+                .#check( { 'name': 'module-present', 'kind': 'E', 'ok': true, 'code': null, 'key': 'doctor.librariesOk', 'values': {}, 'items': [] } )
             return { check, missing, binding }
         }
-        const code = missing.length > 0 ? 'DOC-006' : 'DOC-007'
+        const code = missing.length > 0 ? 'DOC-E006' : 'DOC-E007'
         const { check } = this
-            .#check( { 'name': 'module-present', 'severity': 'ERROR', 'ok': false, code, 'key': 'doctor.librariesFailed', 'values': { 'count': probed.items.length }, 'items': probed.items } )
+            .#check( { 'name': 'module-present', 'kind': 'E', 'ok': false, code, 'key': 'doctor.librariesFailed', 'values': { 'count': probed.items.length }, 'items': probed.items } )
         return { check, missing, binding }
     }
 
@@ -188,9 +189,9 @@ class Doctor {
                 return done
             } ), Promise.resolve( [] ) )
         if( items.length === 0 ) {
-            return this.#check( { 'name': 'shared-list-resolve', 'severity': 'ERROR', 'ok': true, 'code': null, 'key': 'doctor.listsOk', 'values': {}, 'items': [] } )
+            return this.#check( { 'name': 'shared-list-resolve', 'kind': 'E', 'ok': true, 'code': null, 'key': 'doctor.listsOk', 'values': {}, 'items': [] } )
         }
-        return this.#check( { 'name': 'shared-list-resolve', 'severity': 'ERROR', 'ok': false, 'code': 'DOC-005', 'key': 'doctor.listsFailed', 'values': { 'count': items.length }, items } )
+        return this.#check( { 'name': 'shared-list-resolve', 'kind': 'E', 'ok': false, 'code': 'DOC-E005', 'key': 'doctor.listsFailed', 'values': { 'count': items.length }, items } )
     }
 
 
@@ -201,7 +202,7 @@ class Doctor {
         const items = schemas
             .filter( ( schema ) => schema.loaded === false )
             .map( ( schema ) => schema.errors[ 0 ].text )
-        return this.#check( { 'name': 'schema-load', 'severity': 'ERROR', 'ok': loaded.length > 0, 'code': 'DOC-004', 'key': 'doctor.loaded', 'values': { 'count': loaded.length, 'failed': items.length, folders }, items } )
+        return this.#check( { 'name': 'schema-load', 'kind': 'E', 'ok': loaded.length > 0, 'code': 'DOC-E004', 'key': 'doctor.loaded', 'values': { 'count': loaded.length, 'failed': items.length, folders }, items } )
     }
 
 
@@ -209,26 +210,29 @@ class Doctor {
         const { name, version } = this.#environmentManager
             .cli()
         const errors = checks
-            .filter( ( check ) => check.ok === false && check.severity === 'ERROR' )
+            .filter( ( check ) => check.ok === false && check.kind === 'E' )
             .length
         const info = checks
-            .filter( ( check ) => check.ok === false && check.severity !== 'ERROR' )
+            .filter( ( check ) => check.ok === false && check.kind !== 'E' )
             .length
         const passed = checks
             .filter( ( check ) => check.ok === true )
             .length
-        const result = { checks, 'cli': `${ name }@${ version }`, 'counts': { 'checks': checks.length, errors, info, passed }, fix, 'messages': [], 'status': errors === 0 }
-        if( errors === 0 ) { return { result } }
-        const { entry } = this.#errorManager
-            .entry( { 'code': 'DOC-009', 'values': { errors } } )
-        return { 'result': Object.assign( result, { 'errors': [ entry ] } ) }
+        const { entry } = errors === 0
+            ? this.#codeManager.entry( { 'code': 'DOC-S010', 'values': { passed, 'checks': checks.length } } )
+            : this.#codeManager.entry( { 'code': 'DOC-E009', 'values': { errors } } )
+        const failedChecks = checks
+            .filter( ( check ) => check.ok === false )
+            .map( ( check ) => ( { 'code': check.code, 'kind': check.kind, 'text': `${ check.code }: ${ check.detail }`, 'fix': null, 'cause': null } ) )
+        const result = { checks, 'cli': `${ name }@${ version }`, 'codes': failedChecks.concat( [ entry ] ), 'counts': { 'checks': checks.length, errors, info, passed }, fix, 'status': errors === 0 }
+        return { result }
     }
 
 
     #versionCheck() {
         const { name, version } = this.#environmentManager
             .cli()
-        return this.#check( { 'name': 'cli-version', 'severity': 'INFO', 'ok': true, 'code': null, 'key': 'doctor.version', 'values': { 'cli': `${ name }@${ version }` }, 'items': [] } )
+        return this.#check( { 'name': 'cli-version', 'kind': 'I', 'ok': true, 'code': null, 'key': 'doctor.version', 'values': { 'cli': `${ name }@${ version }` }, 'items': [] } )
     }
 }
 

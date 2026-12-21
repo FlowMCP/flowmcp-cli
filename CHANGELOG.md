@@ -18,15 +18,34 @@ All notable changes to `flowmcp-cli` are documented here.
   (`better-sqlite3-multiple-ciphers`, key from the `.env`). Stored tokens count like keys from the
   `.env` for `requiredServerParams`, also in `call` and grading with keys, and as present in
   `search`, `list` and `doctor`; the same name in both places fails
-  (`TOK-001`). Their values are redacted in every answer and run file. The `.env` is only read.
-- New error code families `WFL`, `TOK`, `OAU`, `RED`.
+  (`TOK-E001`). Their values are redacted in every answer and run file. The `.env` is only read.
+- New code classes `WFL`, `TOK`, `OAU`, `RED`.
+- **Success codes.** Every successful command answers with at least one code of kind `S`
+  (for example `CAL-S019` for a call, `HLP-S003` for `version`).
 
 ### Changed
 
+- **Codes and answer (breaking).** Specification 4.4.0, chapter 30. Every answer is
+  `{ status, codes, result }`: `codes` holds every code of the answer as
+  `{ code, kind, text, fix, cause }`, `result` the payload (on failure the part that is still
+  there, or `null`). The fields `errors`, `messages`, `defaults` and `hint` at the top are gone;
+  notes of the call stand first in `codes`, examples for wrong arguments in `result.hint`.
+  `status` is `false` exactly when a code of kind `E` is present.
+- **Code form (breaking).** Codes carry their kind in the name and their origin in front:
+  `FMC:R-CLI:CAL-E010` instead of `CAL-010` with a `severity` field; inside the CLI the short form
+  `CAL-E010` is used. A number is used once per class, whatever the kind. The class `ERR` is now
+  `COD`. `src/config/errorCodes.mjs` is replaced by `src/config/codes.mjs` with `origin` and
+  `entries`, and the `ErrorManager` by the `CodeManager`.
+- **Inner errors that do not stop a command** become a warning with the inner entry as `cause`
+  (for example `LIS-W001` with cause `SCH-E009`), instead of text in `messages`.
+- **schema-check** lists the codes of every file in `codes`, `doctor` the codes of every failed
+  check, `grading doctor` a failed about check (`GST-W006`), `workflow watch` the reached time
+  limit (`WFL-I030`).
+- **call** on a resource answers with `content` like a tool call, instead of `data`.
 - **Time limit per tool call.** `call`, `private call` and grading hand a limit to every tool call
   (flowmcp-core 5e3fa86, flowmcp-grading 8e92cc6). `requestTimeoutMs` in the global config sets it;
-  the default is 60000 ms. An invalid value is `ENV-034`; a tool that does not answer in time
-  fails with `CAL-010` (`Timeout: no answer within <n> ms`). The CLI ends its process after the
+  the default is 60000 ms. An invalid value is `ENV-E034`; a tool that does not answer in time
+  fails with `CAL-E010` (`Timeout: no answer within <n> ms`). The CLI ends its process after the
   answer, also when a handler that ran out of time still holds a connection open.
 - Parameter checks build their schema with `ZodBuilder` directly instead of through
   `prepareServerTool`.

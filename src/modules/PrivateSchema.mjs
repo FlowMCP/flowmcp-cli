@@ -8,14 +8,14 @@ import { Schemas } from '../helpers/Schemas.mjs'
 
 class PrivateSchema {
     #environmentManager
-    #errorManager
+    #codeManager
     #schemas
 
 
-    constructor( { errorManager, environmentManager } ) {
+    constructor( { codeManager, environmentManager } ) {
         this.#environmentManager = environmentManager
-        this.#errorManager = errorManager
-        this.#schemas = new Schemas( { errorManager, environmentManager } )
+        this.#codeManager = codeManager
+        this.#schemas = new Schemas( { codeManager, environmentManager } )
         Object.freeze( this )
     }
 
@@ -25,7 +25,7 @@ class PrivateSchema {
         const { status: s1, errors: e1, kind, files } = this.#environmentManager
             .inputFiles( { 'path': schemaPath, 'extensions': [ '.mjs' ], 'recursive': false } )
         if( s1 === false ) { return PrivateSchema.#failed( { 'errors': e1 } ) }
-        if( kind !== 'file' ) { return this.#fail( { 'code': 'PRV-002', 'values': { 'file': schemaPath } } ) }
+        if( kind !== 'file' ) { return this.#fail( { 'code': 'PRV-E002', 'values': { 'file': schemaPath } } ) }
         const [ filePath ] = files
         const { status: s2, errors: e2, folder } = this
             .#listsFolder( { listsDir } )
@@ -36,32 +36,32 @@ class PrivateSchema {
         const { main, handlerMap, resourceHandlerMap, libraries } = loaded
         const { status: s4, match } = PrivateSchema
             .#matchTool( { main, toolName } )
-        if( s4 === false ) { return this.#fail( { 'code': 'PRV-007', 'values': { 'tool': toolName, 'namespace': main[ 'namespace' ], 'available': match.available } } ) }
+        if( s4 === false ) { return this.#fail( { 'code': 'PRV-E007', 'values': { 'tool': toolName, 'namespace': main[ 'namespace' ], 'available': match.available } } ) }
         const required = Array.isArray( main[ 'requiredServerParams' ] ) ? main[ 'requiredServerParams' ] : []
         const { status: s5, errors: e5, missing, serverParams } = this.#environmentManager
             .serverParams( { required } )
         if( s5 === false ) { return PrivateSchema.#failed( { 'errors': e5 } ) }
-        if( missing.length > 0 ) { return this.#fail( { 'code': 'PRV-008', 'values': { 'tool': toolName, 'keys': missing.join( ', ' ) } } ) }
+        if( missing.length > 0 ) { return this.#fail( { 'code': 'PRV-E008', 'values': { 'tool': toolName, 'keys': missing.join( ', ' ) } } ) }
         if( match.kind === 'resource' ) { return this.#resource( { main, resourceHandlerMap, libraries, match, userParams, 'schemaDir': dirname( filePath ) } ) }
         const { userParams: params, issues } = ParamSchema
             .apply( { 'namespace': main[ 'namespace' ], 'routeName': match.routeName, 'routeParameters': main[ 'tools' ][ match.routeName ][ 'parameters' ], 'sharedLists': loaded[ 'sharedLists' ], userParams } )
-        if( issues.length > 0 ) { return this.#fail( { 'code': 'PRV-011', 'values': { 'tool': toolName, 'issues': issues.join( '; ' ) } } ) }
+        if( issues.length > 0 ) { return this.#fail( { 'code': 'PRV-E011', 'values': { 'tool': toolName, 'issues': issues.join( '; ' ) } } ) }
         const { value: timeout } = this.#environmentManager
             .requestTimeout()
         try {
             const struct = await FlowMCP
                 .fetch( { main, handlerMap, 'userParams': params, serverParams, 'routeName': match.routeName, timeout } )
             const messages = Array.isArray( struct[ 'messages' ] ) ? struct[ 'messages' ] : []
-            if( struct[ 'status' ] === false ) { return this.#fail( { 'code': 'PRV-009', 'values': { 'tool': match.wireName, 'reason': messages.length > 0 ? messages.join( '; ' ) : 'API call failed' } } ) }
-            return { 'result': { 'content': struct[ 'data' ], messages, 'status': true, 'toolName': match.wireName } }
+            if( struct[ 'status' ] === false ) { return this.#fail( { 'code': 'PRV-E009', 'values': { 'tool': match.wireName, 'reason': messages.length > 0 ? messages.join( '; ' ) : 'API call failed' } } ) }
+            return this.#answered( { 'content': struct[ 'data' ], messages, 'toolName': match.wireName } )
         } catch( error ) {
-            return this.#fail( { 'code': 'PRV-009', 'values': { 'tool': match.wireName, 'reason': error.message } } )
+            return this.#fail( { 'code': 'PRV-E009', 'values': { 'tool': match.wireName, 'reason': error.message } } )
         }
     }
 
 
     #fail( { code, values } ) {
-        const { entry } = this.#errorManager
+        const { entry } = this.#codeManager
             .entry( { code, values } )
         return PrivateSchema
             .#failed( { 'errors': [ entry ] } )
@@ -74,8 +74,8 @@ class PrivateSchema {
             .inputFiles( { 'path': listsDir, 'extensions': [ '.mjs' ], 'recursive': false } )
         if( status === false ) { return { 'status': false, errors, 'folder': null } }
         if( kind !== 'folder' ) {
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'PRV-005', 'values': { 'folder': listsDir } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'PRV-E005', 'values': { 'folder': listsDir } } )
             return { 'status': false, 'errors': [ entry ], 'folder': null }
         }
         const { path } = this.#environmentManager
@@ -95,7 +95,7 @@ class PrivateSchema {
             const reason = missing
                 .map( ( item ) => `database of '${ item.resourceName }' not found at ${ item.file }; the CLI never creates it here, run resource create first` )
                 .join( '; ' )
-            return this.#fail( { 'code': 'PRV-010', 'values': { 'tool': wireName, reason } } )
+            return this.#fail( { 'code': 'PRV-E010', 'values': { 'tool': wireName, reason } } )
         }
         try {
             await FlowMCP
@@ -104,16 +104,25 @@ class PrivateSchema {
             const { struct } = await FlowMCP
                 .executeResource( { 'resourceDefinition': main[ 'resources' ][ resourceName ], resourceName, queryName, userParams, handlerMap, schemaRef, libraries } )
             const messages = Array.isArray( struct[ 'messages' ] ) ? struct[ 'messages' ] : []
-            if( struct[ 'status' ] === false ) { return this.#fail( { 'code': 'PRV-010', 'values': { 'tool': wireName, 'reason': messages.length > 0 ? messages.join( '; ' ) : 'Resource query failed' } } ) }
-            return { 'result': { 'content': struct[ 'data' ], messages, 'status': true, 'toolName': wireName } }
+            if( struct[ 'status' ] === false ) { return this.#fail( { 'code': 'PRV-E010', 'values': { 'tool': wireName, 'reason': messages.length > 0 ? messages.join( '; ' ) : 'Resource query failed' } } ) }
+            return this.#answered( { 'content': struct[ 'data' ], messages, 'toolName': wireName } )
         } catch( error ) {
-            return this.#fail( { 'code': 'PRV-010', 'values': { 'tool': wireName, 'reason': error.message } } )
+            return this.#fail( { 'code': 'PRV-E010', 'values': { 'tool': wireName, 'reason': error.message } } )
         }
     }
 
 
+    #answered( { content, messages, toolName } ) {
+        const notes = messages
+            .map( ( message ) => this.#codeManager.entry( { 'code': 'PRV-I012', 'values': { 'tool': toolName, 'message': String( message ) } } ).entry )
+        const { entry } = this.#codeManager
+            .entry( { 'code': 'PRV-S013', 'values': { 'tool': toolName } } )
+        return { 'result': { 'codes': notes.concat( [ entry ] ), content, 'status': true, toolName } }
+    }
+
+
     static #failed( { errors } ) {
-        return { 'result': { errors, 'messages': [], 'status': false } }
+        return { 'result': { 'codes': errors, 'status': false } }
     }
 
 

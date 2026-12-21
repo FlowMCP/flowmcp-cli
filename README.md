@@ -39,25 +39,35 @@ flowmcp call lookup_records_dns '{"name":"flowmcp.github.io","type":"A"}'
 
 ## Answer format
 
-Every command prints one JSON object on stdout. Some commands (`doctor`, `grading …`) add a short readable summary on stderr; `--quiet` turns it off where offered. The frame is the same for all commands; the fields of the command follow it.
+Every command prints one JSON object on stdout with three keys. Some commands (`doctor`, `grading …`) add a short readable summary on stderr; `--quiet` turns it off where offered. The rest of stderr shows the texts of every code that is not a success code.
 
 ```json
 {
-    "defaults": { "--no-cache": false },
-    "errors": [],
-    "hint": null,
-    "messages": [ "CMD-040: defaults applied --no-cache=false" ],
-    "status": true
+    "status": true,
+    "codes": [
+        {
+            "code": "FMC:R-CLI:HLP-S003",
+            "kind": "S",
+            "text": "FMC:R-CLI:HLP-S003: version shown flowmcp 5.0.0",
+            "fix": null,
+            "cause": null
+        }
+    ],
+    "result": { "name": "flowmcp", "version": "5.0.0" }
 }
 ```
 
 | Field | Meaning |
 |-------|---------|
-| `status` | `true` on success. `false` always comes with exit code 1 and at least one entry in `errors`. |
-| `errors` | `{ code, severity, text, fix }` per error. Every caught error carries a code `PREFIX-NNN`. |
-| `messages` | Notes on success, each starting with its code (for example a default that was applied). |
-| `defaults` | The value of every flag the call did not set. |
-| `hint` | The next useful command, or `null`. |
+| `status` | `false` exactly when `codes` holds a code of kind `E`; then the exit code is 1. |
+| `codes` | Every answer has at least one code; a success has at least one code of kind `S`. Each entry is `{ code, kind, text, fix, cause }`. |
+| `result` | The payload of the command. A failed command keeps the part it still has, or `null`. |
+
+A code has the full form `FMC:R-CLI:<CLASS>-<K><NNN>`: project `FMC`, origin `R-CLI` (the runtime of this CLI), a class of up to twelve letters such as `CAL` for `call`, the kind and a number. The kind is `E` error, `W` warning, `I` info or `S` success. A number is used once per class, whatever the kind; `E099` of a class is the unexpected failure of that module.
+
+`fix` is the next step for a reader, or `null`. `cause` is the entry that led to this one: an inner error that does not stop the command becomes a warning with the inner entry as its cause, for example a schema that could not be loaded while `list` lists the others (`LIS-W001` with cause `SCH-E009`). Codes of the core library that are not migrated yet stand as text inside the text of a CLI code.
+
+Notes of the call itself stand first in `codes`: a deprecated command (`CMD-W020`), defaults applied to flags the call did not set (`CMD-I040`), values set to `null` (`CMD-I041`). A call with wrong arguments carries matching examples of the command in `result.hint`.
 
 Home paths are shown as `~` in every output.
 
@@ -124,9 +134,9 @@ A workflow is a file of steps that runs as its own process, next to the agent an
 
 Step kinds: `toolCall`, `compute`, `user`, `gate`, `subagents`, `evaluate`. A login (`login:<name>`) is built from a template (`oauth2`, with PKCE) and runs the kinds `receive`, `exchange`, `verify` and `commit`.
 
-**Benchmark.** A workflow with `verification: true` is bound to the Claude Code session that started it (`--session "$CLAUDE_CODE_SESSION_ID"`). The CLI reads the session files under `harnessSessionDirs` and checks that the start command, the prompt of each subagent and its submit appear there. Another session is refused (`WFL-019`); `resume --force` continues in the new session, and the run then stays without a valid verification.
+**Benchmark.** A workflow with `verification: true` is bound to the Claude Code session that started it (`--session "$CLAUDE_CODE_SESSION_ID"`). The CLI reads the session files under `harnessSessionDirs` and checks that the start command, the prompt of each subagent and its submit appear there. Another session is refused (`WFL-E019`); `resume --force` continues in the new session, and the run then stays without a valid verification.
 
-**Tokens.** A login stores its token in the token store, never in the `.env`. A stored token counts like a key from the `.env` for `requiredServerParams`, in `call`, in a workflow and in `grading … --with-keys`; `search`, `list` and `doctor` count it as present. The same name in both places fails (`TOK-001`). An expired token is renewed with its refresh token when the template allows it. Values of stored tokens are replaced by `[redacted:<NAME>]` in every answer and every run file. A workflow names the tokens it uses in `tokenAccess`; any other key is refused (`WFL-021`).
+**Tokens.** A login stores its token in the token store, never in the `.env`. A stored token counts like a key from the `.env` for `requiredServerParams`, in `call`, in a workflow and in `grading … --with-keys`; `search`, `list` and `doctor` count it as present. The same name in both places fails (`TOK-E001`). An expired token is renewed with its refresh token when the template allows it. Values of stored tokens are replaced by `[redacted:<NAME>]` in every answer and every run file. A workflow names the tokens it uses in `tokenAccess`; any other key is refused (`WFL-E021`).
 
 ## Configuration
 
@@ -138,7 +148,7 @@ Step kinds: `toolCall`, `compute`, `user`, `gate`, `subagents`, `evaluate`. A lo
 | `~/.flowmcp/resources` | Resource databases, the default of `FLOWMCP_RESOURCES`. |
 | `~/.flowmcp/grading` | The grading island, the default of `FLOWMCP_GRADING_DATA`. |
 
-Every tool call has a time limit. `requestTimeoutMs` in `~/.flowmcp/config.json` sets it in milliseconds; without it the limit is 60000 (the default lives in `src/config/app.mjs`). A value that is not a positive whole number is `ENV-034`. A tool that does not answer in time fails with `CAL-010` and the message `Timeout: no answer within <n> ms`; grading counts it as a failed test.
+Every tool call has a time limit. `requestTimeoutMs` in `~/.flowmcp/config.json` sets it in milliseconds; without it the limit is 60000 (the default lives in `src/config/app.mjs`). A value that is not a positive whole number is `ENV-E034`. A tool that does not answer in time fails with `CAL-E010` and the message `Timeout: no answer within <n> ms`; grading counts it as a failed test.
 
 A relative path in `schemaFolders[]` is read from `~/.flowmcp`. An entry that cannot be read is an error, never skipped. A key value that is empty or still a placeholder counts as missing.
 
@@ -154,7 +164,7 @@ The workflow is switched on by an `experimental` block in `~/.flowmcp/config.jso
 }
 ```
 
-`FLOWMCP_DB_KEY` and any client secret (`"clientSecret": "{{env:NAME}}"`) are entered into the `.env` by the user; the CLI only reads them. `flowmcp help workflow` and the `WFL`, `TOK`, `OAU` and `RED` codes in `src/config/errorCodes.mjs` describe every rule.
+`FLOWMCP_DB_KEY` and any client secret (`"clientSecret": "{{env:NAME}}"`) are entered into the `.env` by the user; the CLI only reads them. `flowmcp help workflow` and the `WFL`, `TOK`, `OAU` and `RED` codes in `src/config/codes.mjs` describe every rule.
 
 Environment variables: `FLOWMCP_RESOURCES`, `FLOWMCP_GRADING_DATA`, `FLOWMCP_GRADING_EXPORT`, `FLOWMCP_GRADING_USE_KEYS`. For a folder the order is flag, then variable, then config, then default.
 
@@ -180,23 +190,25 @@ src/
 │   ├── app.mjs          places, file profiles, settings, variables
 │   ├── catalog.mjs      rules of validate-catalog and the meta catalog
 │   ├── commands.mjs     commands, arguments, flags
-│   ├── errorCodes.mjs   the one list of error codes
+│   ├── codes.mjs        the origin of the codes and the one list of codes
 │   ├── handlers.mjs     one handler per command
 │   ├── modules.mjs      the module classes created at start
-│   └── texts.mjs        every text except error texts
+│   └── texts.mjs        every text that is not the text of a code
 ├── helpers/         helpers without file access
-├── managers/        ErrorManager, EnvironmentManager, CommandManager, HandlerManager, ExecutionManager
+├── managers/        CodeManager, EnvironmentManager, CommandManager, HandlerManager, ExecutionManager
 └── modules/         one module per command area
 ```
 
 ```
 index.mjs   system = { cli, cwd, home, variables }
- 1 ErrorManager        error codes, texts
+ 1 CodeManager        codes (checked at start), texts
  2 EnvironmentManager  places, config files, .env
  3 CommandManager      commands, arguments, flags
  4 HandlerManager      handlers, modules (each created once)
  5 ExecutionManager    answer( { argv } )
 ```
+
+`src/config/codes.mjs` holds `origin` (`{ project: 'FMC', kind: 'R', id: 'CLI' }`) and `entries`, one per code in short form, each with exactly `action`, `detail` and `message`. The CodeManager checks the tables at start: its own `COD` codes are present (`COD-E000`), the form of every code (`COD-E010`), the three keys (`COD-E011`), the origin (`COD-E012`), a `message` without placeholders (`COD-E013`), `detail` and `action` as text or `null` (`COD-E014`) and every entry of `texts.mjs` (`COD-E015`). A broken table stops the CLI before any command runs.
 
 The CLI name is the key under `bin` in `package.json`. The CLI contains no provider names and no category lists; everything about schemas comes from the schema folders.
 
@@ -209,7 +221,7 @@ npm run test:coverage   # thresholds: lines 95, branches 90, functions 95
 npm run test:progress   # state of every case after the last run
 ```
 
-Every case is data in `tests/config/cases/<area>.mjs` and runs the real CLI in its own temporary home. After each case a guard compares the home and the repository with the state before; nothing may change outside the expected files. Every error code has at least one case. Test data uses only `demo`, `sample` and `example` names.
+Every case is data in `tests/config/cases/<area>.mjs` and runs the real CLI in its own temporary home. After each case a guard compares the home and the repository with the state before; nothing may change outside the expected files. `expect.codes` lists exactly the codes of the answer in short form, a cause after `<` (`LIS-W001<SCH-E009`). A direct case that runs command lines lists in `proves` exactly the codes that appeared in those answers; the runner compares both lists. `npm run test:progress` counts a code as proven when a passing case names it. Test data uses only `demo`, `sample` and `example` names.
 
 The cases of `npm run test:all` with the home `development` read the schema folder named `development` of the real global config, read-only.
 

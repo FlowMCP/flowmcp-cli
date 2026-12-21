@@ -12,31 +12,31 @@ class GradingContext {
     static #namespacePattern = /namespace\s*:\s*['"]([a-z][a-z0-9-]*)['"]/g
     static #reserved = [ '_exports', '_gradings', 'resources', 'selection', 'skills', 'tools' ]
     #environmentManager
-    #errorManager
+    #codeManager
     #grading
     #known
     #progress
     #schemas
 
 
-    constructor( { errorManager, environmentManager, grading, progress } ) {
+    constructor( { codeManager, environmentManager, grading, progress } ) {
         this.#environmentManager = environmentManager
-        this.#errorManager = errorManager
+        this.#codeManager = codeManager
         this.#grading = grading
         this.#known = new Map()
         this.#progress = progress
-        this.#schemas = new Schemas( { errorManager, environmentManager } )
+        this.#schemas = new Schemas( { codeManager, environmentManager } )
         Object.freeze( this )
     }
 
 
-    static async open( { errorManager, environmentManager, progress, dataDir, exportDir } ) {
+    static async open( { codeManager, environmentManager, progress, dataDir, exportDir } ) {
         const { environmentManager: scoped } = environmentManager
             .withLocations( { 'overrides': { 'gradingData': dataDir, 'gradingExport': exportDir }, 'settings': {} } )
         const { status, errors, grading } = await GradingContext
-            .#loadPackage( { errorManager } )
+            .#loadPackage( { codeManager } )
         if( status === false ) { return { 'status': false, errors, 'context': null } }
-        const context = new GradingContext( { errorManager, 'environmentManager': scoped, grading, progress } )
+        const context = new GradingContext( { codeManager, 'environmentManager': scoped, grading, progress } )
         return { 'status': true, 'errors': [], context }
     }
 
@@ -59,12 +59,12 @@ class GradingContext {
             return this
                 .#buildNamespaceIndex( { target, targetDir, dryRun } )
         }
-        if( dryRun === true ) { return this.#fail( { 'code': 'GRA-010', 'values': { target } } ) }
+        if( dryRun === true ) { return this.#fail( { 'code': 'GRA-E010', 'values': { target } } ) }
         const { dataRoot } = this
             .roots()
         const { status: built, reason } = await GradingContext
             .#rebuildSelection( { 'grading': this.#grading, 'selectionDir': targetDir, 'providersRoot': join( dataRoot, 'providers' ) } )
-        if( built === false ) { return this.#fail( { 'code': 'GRA-011', 'values': { target, reason } } ) }
+        if( built === false ) { return this.#fail( { 'code': 'GRA-E011', 'values': { target, reason } } ) }
         const chain = [
             { 'reason': 'index.json missing, selection folder present', 'step': 'auto-build-selection-index', 'targetDir': folder },
             { 'status': 'done', 'step': 'auto-build-selection-index' }
@@ -142,8 +142,8 @@ class GradingContext {
             const blocked = Array.isArray( pre.blockedMembers ) ? pre.blockedMembers.join( ', ' ) : 'unknown'
             const { text } = GradingContext
                 .#joined( { 'items': pre.errors } )
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'GRA-019', 'values': { target, 'reason': `${ text } (blocked: ${ blocked })` } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'GRA-E019', 'values': { target, 'reason': `${ text } (blocked: ${ blocked })` } } )
             return { 'status': false, 'errors': [ entry ], 'detected': null, 'chain': [] }
         }
         return { 'status': true, 'errors': [], detected, chain }
@@ -177,7 +177,7 @@ class GradingContext {
         if( written.status !== true ) {
             const { text: reason } = GradingContext
                 .#joined( { 'items': written.errors } )
-            return Object.assign( this.#fail( { 'code': 'GRA-016', 'values': { namespace, reason } } ), { 'proofPath': null } )
+            return Object.assign( this.#fail( { 'code': 'GRA-E016', 'values': { namespace, reason } } ), { 'proofPath': null } )
         }
         const { text: proofPath } = this
             .display( { 'path': written.proofPath } )
@@ -205,8 +205,8 @@ class GradingContext {
             ? await GradingContext.#rebuild( { 'grading': this.#grading, 'namespaceDir': targetDir } )
             : await GradingContext.#rebuildSelection( { 'grading': this.#grading, 'selectionDir': targetDir, 'providersRoot': join( dataRoot, 'providers' ) } )
         if( status === false ) {
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'GRA-011', 'values': { 'target': folder, reason } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'GRA-E011', 'values': { 'target': folder, reason } } )
             return { 'status': false, 'errors': [ entry ], 'index': null, 'indexPath': null }
         }
         const { text: indexPath } = this
@@ -228,7 +228,7 @@ class GradingContext {
         const namespaceDir = join( dataRoot, 'providers', namespace )
         const { status: built, reason, rebuilt } = await GradingContext
             .#rebuild( { 'grading': this.#grading, namespaceDir } )
-        if( built === false ) { return this.#fail( { 'code': 'GRA-015', 'values': { namespace, reason } } ) }
+        if( built === false ) { return this.#fail( { 'code': 'GRA-E015', 'values': { namespace, reason } } ) }
         const { status, errors, proofPath } = await this
             .proof( { namespace, 'index': rebuilt.index } )
         if( status === false ) { return { 'status': false, errors, 'indexPath': null, 'proofPath': null, 'rollupGrade': null, 'rollupStatus': null } }
@@ -270,7 +270,7 @@ class GradingContext {
         if( this.#known.has( namespace ) ) { return this.#known.get( namespace ) }
         const { status, errors, sources } = this.#schemas
             .sources()
-        if( status === false ) { return { 'status': false, errors, 'messages': [], 'schemas': [] } }
+        if( status === false ) { return { 'status': false, errors, 'notes': [], 'schemas': [] } }
         const candidates = sources
             .flatMap( ( source ) => source.schemas )
             .filter( ( entry ) => {
@@ -292,17 +292,17 @@ class GradingContext {
             .filter( ( item ) => item.ok === true && item.main[ 'namespace' ] === namespace )
             .map( ( item ) => ( { 'handlersFn': item.handlersFn, 'listsFolder': item.entry.listsFolder, 'main': item.main, 'schemaName': basename( item.entry.file, '.mjs' ), 'source': item.entry.source, 'sourcePath': item.entry.filePath } ) )
             .sort( ( a, b ) => a.schemaName.localeCompare( b.schemaName ) )
-        const messages = loaded
+        const notes = loaded
             .filter( ( item ) => item.ok === false )
-            .map( ( item ) => item.loadErrors[ 0 ].text )
+            .map( ( item ) => this.#codeManager.wrap( { 'code': 'GRA-W022', 'values': { 'ref': item.entry.ref }, 'cause': item.loadErrors[ 0 ] } ).entry )
         if( schemas.length === 0 ) {
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'GRA-002', 'values': { namespace } } )
-            const answer = { 'status': false, 'errors': [ entry ], messages, 'schemas': [] }
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'GRA-E002', 'values': { namespace } } )
+            const answer = { 'status': false, 'errors': [ entry ], notes, 'schemas': [] }
             this.#known.set( namespace, answer )
             return answer
         }
-        const answer = { 'status': true, 'errors': [], messages, schemas }
+        const answer = { 'status': true, 'errors': [], notes, schemas }
         this.#known.set( namespace, answer )
         return answer
     }
@@ -339,7 +339,7 @@ class GradingContext {
             .roots()
         const { status: rebuilt, reason } = await GradingContext
             .#rebuildSelection( { 'grading': this.#grading, 'selectionDir': targetDir, 'providersRoot': join( dataRoot, 'providers' ) } )
-        if( rebuilt === false ) { return this.#fail( { 'code': 'GRA-011', 'values': { 'target': folder, reason } } ) }
+        if( rebuilt === false ) { return this.#fail( { 'code': 'GRA-E011', 'values': { 'target': folder, reason } } ) }
         const chain = found
             .flatMap( ( item ) => {
                 const { text: sourcePath } = this.display( { 'path': item.sourcePath } )
@@ -384,7 +384,7 @@ class GradingContext {
             .create( { 'environmentManager': this.#environmentManager, 'now': () => new Date() } )
         if( tokens === null ) {
             const errors = findings
-                .map( ( finding ) => this.#errorManager.entry( finding ).entry )
+                .map( ( finding ) => this.#codeManager.entry( finding ).entry )
             return { 'status': false, errors, 'serverParams': {} }
         }
         const { names: stored } = tokens
@@ -394,7 +394,7 @@ class GradingContext {
         const { status, errors, findings: found, serverParams } = await tokens
             .serverParams( { 'required': usable, 'refresh': true } )
         const problems = found
-            .map( ( finding ) => this.#errorManager.entry( finding ).entry )
+            .map( ( finding ) => this.#codeManager.entry( finding ).entry )
         if( status === false || problems.length > 0 ) { return { 'status': false, 'errors': errors.concat( problems ), 'serverParams': {} } }
         return { 'status': true, 'errors': [], serverParams }
     }
@@ -403,7 +403,7 @@ class GradingContext {
     async target( { target } ) {
         const parsed = IdResolver
             .parseSpecId( { 'specId': target } )
-        if( parsed.valid === false ) { return this.#fail( { 'code': 'GRA-005', 'values': { target, 'reason': String( parsed.error ) } } ) }
+        if( parsed.valid === false ) { return this.#fail( { 'code': 'GRA-E005', 'values': { target, 'reason': String( parsed.error ) } } ) }
         const { type, namespace, name, source } = parsed
         if( type === 'selection' ) {
             const detected = await this
@@ -424,12 +424,12 @@ class GradingContext {
                         .toolsOf( { 'main': schema.main } )
                     return Object.hasOwn( tools, name )
                 } )
-            if( owner === undefined ) { return this.#fail( { 'code': 'GRA-008', 'values': { target, namespace } } ) }
+            if( owner === undefined ) { return this.#fail( { 'code': 'GRA-E008', 'values': { target, namespace } } ) }
             const detected = await this
                 .#flow( { 'target': namespace } )
             return Object.assign( detected, { 'scopeName': name, 'source': source !== null ? source : owner.source, 'specType': 'tool' } )
         }
-        return this.#fail( { 'code': 'GRA-009', 'values': { target, type } } )
+        return this.#fail( { 'code': 'GRA-E009', 'values': { target, type } } )
     }
 
 
@@ -483,8 +483,8 @@ class GradingContext {
             .display( { 'path': join( dataRoot, file ) } )
         if( exists === true && conflict === 'skip' ) { return { 'status': true, 'errors': [], 'path': shown, 'skipped': true } }
         if( exists === true && conflict === 'abort' ) {
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'GRA-017', 'values': { 'file': shown } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'GRA-E017', 'values': { 'file': shown } } )
             return { 'status': false, 'errors': [ entry ], 'path': shown, 'skipped': false }
         }
         const { status, errors } = this.#environmentManager
@@ -531,7 +531,7 @@ class GradingContext {
         if( prepareErrors.length > 0 ) { return { 'status': false, 'errors': prepareErrors, 'chain': [] } }
         const { status: built, reason } = await GradingContext
             .#rebuild( { 'grading': this.#grading, 'namespaceDir': targetDir } )
-        if( built === false ) { return this.#fail( { 'code': 'GRA-011', 'values': { target, reason } } ) }
+        if( built === false ) { return this.#fail( { 'code': 'GRA-E011', 'values': { target, reason } } ) }
         const chain = [
             { namespace, 'reason': 'index.json missing, provider in schemaFolders[]', 'step': 'auto-build-namespace-index' },
             { 'status': 'done', 'step': 'auto-build-namespace-index' }
@@ -541,7 +541,7 @@ class GradingContext {
 
 
     #fail( { code, values } ) {
-        const { entry } = this.#errorManager
+        const { entry } = this.#codeManager
             .entry( { code, values } )
         return { 'status': false, 'errors': [ entry ], 'chain': [] }
     }
@@ -555,21 +555,21 @@ class GradingContext {
         const { exists: inSelection } = this
             .islandExists( { 'file': `selections/${ target }` } )
         const provider = { 'errors': [], 'flow': 'provider', 'maxGrade': 'B', 'status': true, 'targetDir': join( dataRoot, 'providers', target ), 'tier': 'autonomous' }
-        if( inProvider === true && inSelection === true ) { return this.#fail( { 'code': 'GRA-006', 'values': { target } } ) }
+        if( inProvider === true && inSelection === true ) { return this.#fail( { 'code': 'GRA-E006', 'values': { target } } ) }
         if( inProvider === true ) { return provider }
         if( inSelection === true ) { return { 'errors': [], 'flow': 'selection', 'maxGrade': 'A', 'status': true, 'targetDir': join( dataRoot, 'selections', target ), 'tier': 'group-bound' } }
         const { status } = await this
             .schemasOf( { 'namespace': target } )
         if( status === true ) { return provider }
-        return this.#fail( { 'code': 'GRA-007', 'values': { target } } )
+        return this.#fail( { 'code': 'GRA-E007', 'values': { target } } )
     }
 
 
     async #memberSchema( { id } ) {
         const parts = id.split( '.' )
         if( parts.length !== 2 ) {
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'GRA-004', 'values': { 'member': id } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'GRA-E004', 'values': { 'member': id } } )
             return { 'status': false, 'errors': [ entry ], 'schema': null }
         }
         const [ namespace, schemaName ] = parts
@@ -582,8 +582,8 @@ class GradingContext {
             const available = schemas
                 .map( ( item ) => item.schemaName )
                 .join( ', ' )
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'GRA-003', 'values': { 'member': id, namespace, available } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'GRA-E003', 'values': { 'member': id, namespace, available } } )
             return { 'status': false, 'errors': [ entry ], 'schema': null }
         }
         return { 'status': true, 'errors': [], schema }
@@ -599,8 +599,8 @@ class GradingContext {
         }
         const parts = id.split( '.' )
         if( parts.length !== 2 ) {
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'GRA-004', 'values': { 'member': id } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'GRA-E004', 'values': { 'member': id } } )
             return { 'status': false, 'errors': [ entry ], 'namespace': null, 'schemaName': null, 'sourcePath': null }
         }
         const [ namespace, schemaName ] = parts
@@ -612,8 +612,8 @@ class GradingContext {
             .exists( { 'path': sourcePath } )
         if( exists === false ) {
             const { text: shown } = this.display( { 'path': root } )
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'GRA-018', 'values': { 'member': id, 'folder': shown } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'GRA-E018', 'values': { 'member': id, 'folder': shown } } )
             return { 'status': false, 'errors': [ entry ], 'namespace': null, 'schemaName': null, 'sourcePath': null }
         }
         return { 'status': true, 'errors': [], namespace, schemaName, sourcePath }
@@ -638,18 +638,18 @@ class GradingContext {
     }
 
 
-    static async #loadPackage( { errorManager } ) {
+    static async #loadPackage( { codeManager } ) {
         try {
             const grading = await import( 'flowmcp-grading' )
             const missing = GradingContext.#exports
                 .filter( ( name ) => grading[ name ] === undefined || grading[ name ] === null )
             if( missing.length === 0 ) { return { 'status': true, 'errors': [], grading } }
-            const { entry } = errorManager
-                .entry( { 'code': 'GRA-001', 'values': { 'reason': `missing exports ${ missing.join( ', ' ) }` } } )
+            const { entry } = codeManager
+                .entry( { 'code': 'GRA-E001', 'values': { 'reason': `missing exports ${ missing.join( ', ' ) }` } } )
             return { 'status': false, 'errors': [ entry ], 'grading': null }
         } catch( error ) {
-            const { entry } = errorManager
-                .entry( { 'code': 'GRA-001', 'values': { 'reason': error.message } } )
+            const { entry } = codeManager
+                .entry( { 'code': 'GRA-E001', 'values': { 'reason': error.message } } )
             return { 'status': false, 'errors': [ entry ], 'grading': null }
         }
     }

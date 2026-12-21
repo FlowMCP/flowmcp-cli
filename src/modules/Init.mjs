@@ -3,14 +3,14 @@ import { Health } from '../helpers/Health.mjs'
 
 class Init {
     #environmentManager
-    #errorManager
+    #codeManager
     #health
 
 
-    constructor( { errorManager, environmentManager } ) {
+    constructor( { codeManager, environmentManager } ) {
         this.#environmentManager = environmentManager
-        this.#errorManager = errorManager
-        this.#health = new Health( { errorManager, environmentManager } )
+        this.#codeManager = codeManager
+        this.#health = new Health( { codeManager, environmentManager } )
         Object.freeze( this )
     }
 
@@ -21,16 +21,16 @@ class Init {
         if( initialized === true ) {
             const { checks } = this.#health
                 .check()
-            const { text } = this.#errorManager
-                .message( { 'key': 'init.already', 'values': {} } )
-            return { 'result': { checks, 'messages': [ text ], 'status': true } }
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'INI-S002', 'values': {} } )
+            return { 'result': { checks, 'codes': [ entry ], 'status': true } }
         }
         const { status: s1, errors: e1, file } = this
             .#envTarget( { envPath } )
-        if( s1 === false ) { return { 'result': { 'errors': e1, 'messages': [], 'status': false } } }
+        if( s1 === false ) { return { 'result': { 'codes': e1, 'status': false } } }
         const { status: s2, errors: e2, content } = this
             .#existingConfig()
-        if( s2 === false ) { return { 'result': { 'errors': e2, 'messages': [], 'status': false } } }
+        if( s2 === false ) { return { 'result': { 'codes': e2, 'status': false } } }
         const updates = { 'initialized': new Date().toISOString() }
         if( Object.hasOwn( content, 'schemaFolders' ) === false ) { updates[ 'schemaFolders' ] = [] }
         if( envPath !== null ) { updates[ 'envPath' ] = file }
@@ -38,14 +38,12 @@ class Init {
             .assign( {}, content, updates )
         const { status: s3, errors: e3, path } = this.#environmentManager
             .write( { 'profile': 'globalConfig', 'file': null, 'content': next } )
-        if( s3 === false ) { return { 'result': { 'errors': e3, 'messages': [], 'status': false } } }
+        if( s3 === false ) { return { 'result': { 'codes': e3, 'status': false } } }
         const { text: configFile } = this.#environmentManager
             .display( { path } )
-        const { text: done } = this.#errorManager
-            .message( { 'key': 'init.done', 'values': { 'file': configFile, 'envFile': file } } )
-        const { text: nextStep } = this.#errorManager
-            .message( { 'key': 'init.next', 'values': { 'file': configFile } } )
-        const result = { 'config': configFile, 'envFile': file, 'messages': [ done, nextStep ], 'status': true }
+        const { entry } = this.#codeManager
+            .entry( { 'code': 'INI-S003', 'values': { 'file': configFile, 'envFile': file } } )
+        const result = { 'codes': [ entry ], 'config': configFile, 'envFile': file, 'status': true }
         return { result }
     }
 
@@ -59,8 +57,8 @@ class Init {
         const { text: file } = this.#environmentManager
             .display( { path } )
         if( exists === false ) {
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'INI-001', 'values': { file } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'INI-E001', 'values': { file } } )
             return { 'status': false, 'errors': [ entry ], 'file': null }
         }
         return { 'status': true, 'errors': [], file }

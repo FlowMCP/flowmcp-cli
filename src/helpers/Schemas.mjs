@@ -6,14 +6,13 @@ import { FlowMCP, LibraryLoader, Pipeline, ResourceDatabaseManager, ScannedImpor
 class Schemas {
     static #extensions = [ '.js', '.mjs' ]
     static #folders = { 'lists': '_lists', 'prompts': 'prompts', 'providers': 'providers', 'selections': 'selections', 'skills': 'skills' }
-    static #corePattern = /^([A-Z]{3,4}-(?:\d{3}|[A-Z]+))\b[:\s]*(.*)$/s
     #environmentManager
-    #errorManager
+    #codeManager
 
 
-    constructor( { errorManager, environmentManager } ) {
+    constructor( { codeManager, environmentManager } ) {
         this.#environmentManager = environmentManager
-        this.#errorManager = errorManager
+        this.#codeManager = codeManager
         Object.freeze( this )
     }
 
@@ -37,7 +36,7 @@ class Schemas {
             return { 'status': true, 'errors': [], handlerMap, libraries, resourceHandlerMap }
         } catch( error ) {
             const { entries } = this
-                .#coreEntries( { error, 'code': 'SCH-006', 'values': { 'namespace': main[ 'namespace' ] } } )
+                .#coreEntries( { error, 'code': 'SCH-E006', 'values': { 'namespace': main[ 'namespace' ] } } )
             return { 'status': false, 'errors': entries, 'handlerMap': {}, 'libraries': {}, 'resourceHandlerMap': {} }
         }
     }
@@ -52,7 +51,7 @@ class Schemas {
             const { text: file } = this.#environmentManager
                 .display( { 'path': filePath } )
             const { entries } = this
-                .#coreEntries( { error, 'code': 'SCH-001', 'values': { file } } )
+                .#coreEntries( { error, 'code': 'SCH-E001', 'values': { file } } )
             return { 'status': false, 'errors': entries, 'module': null }
         }
     }
@@ -71,20 +70,20 @@ class Schemas {
             const { main, handlersFn } = await SchemaLoader
                 .load( { filePath, bustCache } )
             if( main === null || main === undefined ) {
-                const { entry } = this.#errorManager
-                    .entry( { 'code': 'SCH-002', 'values': { file } } )
+                const { entry } = this.#codeManager
+                    .entry( { 'code': 'SCH-E002', 'values': { file } } )
                 return { 'status': false, 'errors': [ entry ], 'main': null, 'handlersFn': null }
             }
             if( main[ 'routes' ] !== undefined && main[ 'tools' ] === undefined ) {
-                const { entry } = this.#errorManager
-                    .entry( { 'code': 'SCH-009', 'values': { file } } )
+                const { entry } = this.#codeManager
+                    .entry( { 'code': 'SCH-E009', 'values': { file } } )
                 return { 'status': false, 'errors': [ entry ], 'main': null, 'handlersFn': null }
             }
             const handlers = handlersFn === undefined ? null : handlersFn
             return { 'status': true, 'errors': [], main, 'handlersFn': handlers }
         } catch( error ) {
             const { entries } = this
-                .#coreEntries( { error, 'code': 'SCH-001', 'values': { file } } )
+                .#coreEntries( { error, 'code': 'SCH-E001', 'values': { file } } )
             return { 'status': false, 'errors': entries, 'main': null, 'handlersFn': null }
         }
     }
@@ -144,8 +143,8 @@ class Schemas {
             const reason = missing
                 .map( ( item ) => `database of '${ item.resourceName }' not found at ${ item.file }; the CLI never lets it be created on load, run resource create first` )
                 .join( '; ' )
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'SCH-008', 'values': { file, reason } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'SCH-E008', 'values': { file, reason } } )
             return { 'status': false, 'errors': [ entry ], 'loaded': null }
         }
         try {
@@ -153,12 +152,12 @@ class Schemas {
                 .load( { filePath, listsDir, 'resolveBases': [ base ], resourcesFolder, 'strict': true } )
             if( loaded[ 'status' ] === true ) { return { 'status': true, 'errors': [], loaded } }
             const messages = Array.isArray( loaded[ 'messages' ] ) ? loaded[ 'messages' ] : []
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'SCH-008', 'values': { file, 'reason': messages.length > 0 ? messages.join( '; ' ) : 'no message' } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'SCH-E008', 'values': { file, 'reason': messages.length > 0 ? messages.join( '; ' ) : 'no message' } } )
             return { 'status': false, 'errors': [ entry ], 'loaded': null }
         } catch( error ) {
             const { entries } = this
-                .#coreEntries( { error, 'code': 'SCH-001', 'values': { file } } )
+                .#coreEntries( { error, 'code': 'SCH-E001', 'values': { file } } )
             return { 'status': false, 'errors': entries, 'loaded': null }
         }
     }
@@ -167,8 +166,8 @@ class Schemas {
     resolve( { ref } ) {
         const slash = ref.indexOf( '/' )
         if( slash < 1 ) {
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'SCH-003', 'values': { ref } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'SCH-E003', 'values': { ref } } )
             return { 'status': false, 'errors': [ entry ], 'filePath': null, 'listsFolder': null }
         }
         const source = ref.slice( 0, slash )
@@ -197,7 +196,7 @@ class Schemas {
                 const { status: ok, errors: loadErrors, module } = await this
                     .importFile( { 'filePath': file.filePath, 'profile': 'schema' } )
                 const selection = ok === true && module[ 'selection' ] !== undefined ? module[ 'selection' ] : null
-                const item = { 'filePath': file.filePath, 'problem': ok === true ? null : loadErrors[ 0 ].text, selection, 'source': file.source }
+                const item = { 'filePath': file.filePath, 'problem': ok === true ? null : loadErrors[ 0 ], selection, 'source': file.source }
                 return done.concat( [ item ] )
             } ), Promise.resolve( [] ) )
         const selections = loaded
@@ -205,9 +204,11 @@ class Schemas {
         const skipped = loaded
             .filter( ( item ) => item.problem !== null )
             .map( ( item ) => {
-                const { text } = this.#errorManager
-                    .message( { 'key': 'selection.skipped', 'values': { 'reason': item.problem } } )
-                return text
+                const { text: file } = this.#environmentManager
+                    .display( { 'path': item.filePath } )
+                const { entry } = this.#codeManager
+                    .wrap( { 'code': 'SLC-W006', 'values': { file }, 'cause': item.problem } )
+                return entry
             } )
         return { 'status': true, 'errors': [], selections, skipped }
     }
@@ -217,8 +218,8 @@ class Schemas {
         const sharedListRefs = main[ 'sharedLists' ] === undefined ? [] : main[ 'sharedLists' ]
         if( sharedListRefs.length === 0 ) { return { 'status': true, 'errors': [], 'sharedLists': {} } }
         if( listsFolder === null ) {
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'SCH-004', 'values': { 'namespace': main[ 'namespace' ], 'count': sharedListRefs.length } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'SCH-E004', 'values': { 'namespace': main[ 'namespace' ], 'count': sharedListRefs.length } } )
             return { 'status': false, 'errors': [ entry ], 'sharedLists': {} }
         }
         try {
@@ -227,7 +228,7 @@ class Schemas {
             return { 'status': true, 'errors': [], sharedLists }
         } catch( error ) {
             const { entries } = this
-                .#coreEntries( { error, 'code': 'SCH-007', 'values': { 'namespace': main[ 'namespace' ] } } )
+                .#coreEntries( { error, 'code': 'SCH-E007', 'values': { 'namespace': main[ 'namespace' ] } } )
             return { 'status': false, 'errors': entries, 'sharedLists': {} }
         }
     }
@@ -299,22 +300,17 @@ class Schemas {
             return { 'status': true, 'errors': [], libraries }
         } catch( error ) {
             const { entries } = this
-                .#coreEntries( { error, 'code': 'SCH-005', 'values': { 'namespace': main[ 'namespace' ] } } )
+                .#coreEntries( { error, 'code': 'SCH-E005', 'values': { 'namespace': main[ 'namespace' ] } } )
             return { 'status': false, 'errors': entries, 'libraries': {} }
         }
     }
 
 
     #coreEntries( { error, code, values } ) {
-        const text = String( error.message )
-        const match = text.match( Schemas.#corePattern )
-        const reason = match === null ? text : match[ 2 ]
-        const { entry } = this.#errorManager
+        const reason = String( error.message )
+        const { entry } = this.#codeManager
             .entry( { code, 'values': Object.assign( {}, values, { reason } ) } )
-        if( match === null ) { return { 'entries': [ entry ] } }
-        const { entry: foreign } = this.#errorManager
-            .foreignEntry( { 'code': match[ 1 ], 'fix': null, 'text': `${ match[ 1 ] }: ${ match[ 2 ] }` } )
-        return { 'entries': [ entry, foreign ] }
+        return { 'entries': [ entry ] }
     }
 
 

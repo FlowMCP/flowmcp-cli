@@ -12,18 +12,18 @@ import { Tokens } from '../workflow/Tokens.mjs'
 class Call {
     static #authMarkers = [ 'HTTP 401', 'HTTP 403' ]
     #environmentManager
-    #errorManager
+    #codeManager
     #folders
     #loaded
     #schemas
 
 
-    constructor( { errorManager, environmentManager } ) {
+    constructor( { codeManager, environmentManager } ) {
         this.#environmentManager = environmentManager
-        this.#errorManager = errorManager
+        this.#codeManager = codeManager
         this.#folders = {}
         this.#loaded = null
-        this.#schemas = new Schemas( { errorManager, environmentManager } )
+        this.#schemas = new Schemas( { codeManager, environmentManager } )
         Object.freeze( this )
     }
 
@@ -31,12 +31,12 @@ class Call {
     async callListTools() {
         const { status, errors, schemas } = await this.#schemas
             .loadAll()
-        if( status === false ) { return { 'result': { errors, 'messages': [], 'status': false } } }
+        if( status === false ) { return { 'result': { 'codes': errors, 'status': false } } }
         const loaded = schemas
             .filter( ( schema ) => schema.loaded === true )
         const skipped = schemas
             .filter( ( schema ) => schema.loaded === false )
-            .map( ( schema ) => schema.errors[ 0 ].text )
+            .map( ( schema ) => this.#codeManager.wrap( { 'code': 'CAL-W014', 'values': { 'ref': schema.ref }, 'cause': schema.errors[ 0 ] } ).entry )
         const tools = loaded
             .flatMap( ( schema ) => {
                 const { entries } = Tools
@@ -44,7 +44,9 @@ class Call {
                 return entries
                     .map( ( entry ) => ( { 'description': entry.description, 'namespace': entry.namespace, 'routeName': entry.routeName, 'source': schema.source, 'toolName': entry.toolName, 'type': entry.type } ) )
             } )
-        const result = { 'messages': skipped, 'status': true, 'toolCount': tools.length, tools }
+        const { entry } = this.#codeManager
+            .entry( { 'code': 'CAL-S015', 'values': { 'count': tools.length } } )
+        const result = { 'codes': skipped.concat( [ entry ] ), 'status': true, 'toolCount': tools.length, tools }
         return { result }
     }
 
@@ -66,7 +68,7 @@ class Call {
         if( missing.length > 0 ) {
             const { file } = this
                 .#envFile()
-            return this.#fail( { 'code': 'CAL-008', 'values': { 'tool': toolName, 'keys': missing.join( ', ' ), file } } )
+            return this.#fail( { 'code': 'CAL-E008', 'values': { 'tool': toolName, 'keys': missing.join( ', ' ), file } } )
         }
         const { status: s4, errors: e4, params } = await this
             .#checkParams( { match, toolName, userParams } )
@@ -79,7 +81,11 @@ class Call {
         if( cacheable === true && refresh === false ) {
             const { hit } = this
                 .#cached( { key } )
-            if( hit !== null ) { return { 'result': { 'cache': hit.cache, 'content': hit.data, 'messages': [], 'status': true, 'toolName': match.toolName } } }
+            if( hit !== null ) {
+                const { entry: fromCache } = this.#codeManager
+                    .entry( { 'code': 'CAL-I016', 'values': { 'expiresAt': hit.cache.expiresAt } } )
+                return this.#answered( { 'content': hit.data, 'messages': [], 'notes': [ fromCache ], 'toolName': match.toolName, 'extra': { 'cache': hit.cache } } )
+            }
         }
         const { status: s5, errors: e5, handlerMap } = await this.#schemas
             .handlers( { main, 'handlersFn': match.handlersFn, 'listsFolder': match.listsFolder } )
@@ -92,16 +98,28 @@ class Call {
         const messages = Array.isArray( answered[ 'messages' ] ) ? answered[ 'messages' ] : []
         if( answered[ 'status' ] === false ) { return this.#fetchFailed( { messages, required, toolName: match.toolName } ) }
         const content = answered[ 'data' ] !== undefined && answered[ 'data' ] !== null ? answered[ 'data' ] : answered
-        const result = { content, messages, 'status': true, 'toolName': match.toolName }
-        if( cacheable === false || messages.length > 0 ) { return { result } }
+        if( cacheable === false || messages.length > 0 ) {
+            return this.#answered( { content, messages, 'notes': [], 'toolName': match.toolName, 'extra': {} } )
+        }
         const { entry } = CacheEntry
             .create( { 'data': content, 'ttl': preload[ 'ttl' ], 'now': Date.now() } )
         const { status: stored, errors: storeErrors } = this.#environmentManager
             .write( { 'profile': 'cache', 'file': key, 'content': entry } )
         const cache = { 'expiresAt': entry.meta[ 'expiresAt' ], 'hit': false, stored }
         const notes = storeErrors
-            .map( ( item ) => item.text )
-        return { 'result': Object.assign( result, { cache, 'messages': messages.concat( notes ) } ) }
+            .map( ( cause ) => this.#codeManager.wrap( { 'code': 'CAL-W017', 'values': { 'tool': match.toolName }, cause } ).entry )
+        return this.#answered( { content, messages, notes, 'toolName': match.toolName, 'extra': { cache } } )
+    }
+
+
+    #answered( { content, messages, notes, toolName, extra } ) {
+        const fromSchema = messages
+            .map( ( message ) => this.#codeManager.entry( { 'code': 'CAL-I018', 'values': { 'tool': toolName, 'message': String( message ) } } ).entry )
+        const { entry } = this.#codeManager
+            .entry( { 'code': 'CAL-S019', 'values': { 'tool': toolName } } )
+        const result = Object
+            .assign( { 'codes': fromSchema.concat( notes, [ entry ] ), content, 'status': true, toolName }, extra )
+        return { result }
     }
 
 
@@ -144,7 +162,7 @@ class Call {
             const reason = missing
                 .map( ( item ) => `database of '${ item.resourceName }' not found at ${ item.file }; the CLI never creates it here, run resource create first` )
                 .join( '; ' )
-            return this.#fail( { 'code': 'CAL-012', 'values': { 'tool': match.toolName, reason } } )
+            return this.#fail( { 'code': 'CAL-E012', 'values': { 'tool': match.toolName, reason } } )
         }
         try {
             await FlowMCP
@@ -153,11 +171,11 @@ class Call {
             const { struct } = await FlowMCP
                 .executeResource( { 'resourceDefinition': main[ 'resources' ][ resourceName ], resourceName, queryName, userParams, handlerMap, schemaRef, libraries } )
             if( struct[ 'status' ] === false ) {
-                return this.#fail( { 'code': 'CAL-012', 'values': { 'tool': match.toolName, 'reason': struct[ 'messages' ].join( '; ' ) } } )
+                return this.#fail( { 'code': 'CAL-E012', 'values': { 'tool': match.toolName, 'reason': struct[ 'messages' ].join( '; ' ) } } )
             }
-            return { 'result': { 'data': struct[ 'data' ], 'messages': struct[ 'messages' ], 'status': true } }
+            return this.#answered( { 'content': struct[ 'data' ], 'messages': struct[ 'messages' ], 'notes': [], 'toolName': match.toolName, 'extra': {} } )
         } catch( error ) {
-            return this.#fail( { 'code': 'CAL-012', 'values': { 'tool': match.toolName, 'reason': error.message } } )
+            return this.#fail( { 'code': 'CAL-E012', 'values': { 'tool': match.toolName, 'reason': error.message } } )
         }
     }
 
@@ -187,15 +205,15 @@ class Call {
             .filter( ( [ key, definition ] ) => definition[ 'required' ] === true && userParams[ key ] === undefined )
             .map( ( [ key ] ) => key )
         if( missing.length > 0 ) {
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'CAL-009', 'values': { 'tool': toolName, 'params': missing.join( ', ' ), expected } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'CAL-E009', 'values': { 'tool': toolName, 'params': missing.join( ', ' ), expected } } )
             return { 'status': false, 'errors': [ entry ], 'params': null }
         }
         const { userParams: params, issues } = ParamSchema
             .apply( { 'namespace': main[ 'namespace' ], routeName, routeParameters, sharedLists, userParams } )
         if( issues.length > 0 ) {
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'CAL-002', 'values': { 'tool': toolName, 'issues': issues.join( '; ' ) } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'CAL-E002', 'values': { 'tool': toolName, 'issues': issues.join( '; ' ) } } )
             return { 'status': false, 'errors': [ entry ], 'params': null }
         }
         return { 'status': true, 'errors': [], params }
@@ -212,7 +230,7 @@ class Call {
 
 
     #fail( { code, values } ) {
-        const { entry } = this.#errorManager
+        const { entry } = this.#codeManager
             .entry( { code, values } )
         return Call
             .#failed( { 'errors': [ entry ] } )
@@ -226,10 +244,10 @@ class Call {
         if( auth === true && required.length > 0 ) {
             const { file } = this
                 .#envFile()
-            return this.#fail( { 'code': 'CAL-011', 'values': { 'tool': toolName, reason, 'keys': required.join( ', ' ), file } } )
+            return this.#fail( { 'code': 'CAL-E011', 'values': { 'tool': toolName, reason, 'keys': required.join( ', ' ), file } } )
         }
-        if( auth === true ) { return this.#fail( { 'code': 'CAL-013', 'values': { 'tool': toolName, reason } } ) }
-        return this.#fail( { 'code': 'CAL-010', 'values': { 'tool': toolName, reason } } )
+        if( auth === true ) { return this.#fail( { 'code': 'CAL-E013', 'values': { 'tool': toolName, reason } } ) }
+        return this.#fail( { 'code': 'CAL-E010', 'values': { 'tool': toolName, reason } } )
     }
 
 
@@ -244,15 +262,15 @@ class Call {
         const candidates = schemas
             .filter( ( schema ) => schema.loaded === true && ( source === null || schema.source === source ) )
         if( source !== null && candidates.length === 0 ) {
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'CAL-006', 'values': { source } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'CAL-E006', 'values': { source } } )
             return { 'status': false, 'errors': [ entry ], 'match': null }
         }
         const { match } = Call
             .#match( { 'schemas': candidates, name } )
         if( match !== null ) { return { 'status': true, 'errors': [], match } }
-        const { entry } = this.#errorManager
-            .entry( { 'code': 'CAL-007', 'values': { 'tool': name } } )
+        const { entry } = this.#codeManager
+            .entry( { 'code': 'CAL-E007', 'values': { 'tool': name } } )
         return { 'status': false, 'errors': [ entry ], 'match': null }
     }
 
@@ -304,13 +322,13 @@ class Call {
             .create( { 'environmentManager': this.#environmentManager, 'now': () => new Date() } )
         if( tokens === null ) {
             const errors = findings
-                .map( ( finding ) => this.#errorManager.entry( finding ).entry )
+                .map( ( finding ) => this.#codeManager.entry( finding ).entry )
             return { 'status': false, errors, 'missing': [], 'serverParams': {}, 'redactor': null }
         }
         const { status, errors, findings: found, missing, serverParams } = await tokens
             .serverParams( { required, 'refresh': true } )
         const problems = found
-            .map( ( finding ) => this.#errorManager.entry( finding ).entry )
+            .map( ( finding ) => this.#codeManager.entry( finding ).entry )
         if( status === false || problems.length > 0 ) { return { 'status': false, 'errors': errors.concat( problems ), 'missing': [], 'serverParams': {}, 'redactor': null } }
         const secrets = required
             .filter( ( name ) => tokens.loginFor( { name } ).login !== null && Object.hasOwn( serverParams, name ) )
@@ -328,14 +346,14 @@ class Call {
         const { valid, namespace, type, name: routeName, source } = IdResolver
             .parseSpecId( { 'specId': toolName } )
         const reject = ( code ) => {
-            const values = code === 'CAL-003' ? { 'tool': toolName } : { 'tool': toolName, type }
-            const { entry } = this.#errorManager
+            const values = code === 'CAL-E003' ? { 'tool': toolName } : { 'tool': toolName, type }
+            const { entry } = this.#codeManager
                 .entry( { code, values } )
             return { 'status': false, 'errors': [ entry ], 'name': null, 'source': null }
         }
-        if( valid !== true ) { return reject( 'CAL-003' ) }
-        if( type === 'schema' ) { return reject( 'CAL-004' ) }
-        if( type !== 'tool' ) { return reject( 'CAL-005' ) }
+        if( valid !== true ) { return reject( 'CAL-E003' ) }
+        if( type === 'schema' ) { return reject( 'CAL-E004' ) }
+        if( type !== 'tool' ) { return reject( 'CAL-E005' ) }
         const { toolName: name } = FlowMCP
             .buildToolName( { routeName, namespace } )
         const own = source === undefined || source === null ? null : source
@@ -344,7 +362,7 @@ class Call {
 
 
     static #failed( { errors } ) {
-        return { 'result': { errors, 'messages': [], 'status': false } }
+        return { 'result': { 'codes': errors, 'status': false } }
     }
 
 

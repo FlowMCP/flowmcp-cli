@@ -2,13 +2,15 @@ import { Health } from '../helpers/Health.mjs'
 
 
 class Status {
+    #codeManager
     #environmentManager
     #health
 
 
-    constructor( { errorManager, environmentManager } ) {
+    constructor( { codeManager, environmentManager } ) {
+        this.#codeManager = codeManager
         this.#environmentManager = environmentManager
-        this.#health = new Health( { errorManager, environmentManager } )
+        this.#health = new Health( { codeManager, environmentManager } )
         Object.freeze( this )
     }
 
@@ -20,7 +22,7 @@ class Status {
             .warnings( { checks } )
         const { status, errors, sources } = this.#environmentManager
             .schemaSources()
-        if( status === false ) { return { 'result': { errors, 'messages': warnings, 'status': false } } }
+        if( status === false ) { return { 'result': { 'codes': warnings.concat( errors ), 'status': false } } }
         const schemaFolders = sources
             .map( ( source ) => {
                 const { text: path } = this.#environmentManager
@@ -35,7 +37,9 @@ class Status {
             .setting( { 'key': 'defaultGroup' } )
         const { groupInfo } = Status
             .#groupInfo( { groups } )
-        const result = { checks, defaultGroup, 'groups': groupInfo, healthy, initialized, 'messages': warnings, schemaFolders, 'status': true }
+        const { entry } = this.#codeManager
+            .entry( { 'code': 'STA-S002', 'values': { 'healthy': healthy === true ? 'healthy' : 'not healthy' } } )
+        const result = { checks, 'codes': warnings.concat( [ entry ] ), defaultGroup, 'groups': groupInfo, healthy, initialized, schemaFolders, 'status': true }
         return { result }
     }
 

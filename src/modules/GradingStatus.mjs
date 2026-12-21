@@ -6,13 +6,13 @@ import { GradingContext } from '../helpers/GradingContext.mjs'
 class GradingStatus {
     static #codePattern = /^([A-Z]{2,}-\d{2,})(?::\s*)?(.*)$/s
     #environmentManager
-    #errorManager
+    #codeManager
     #progress
 
 
-    constructor( { errorManager, environmentManager, progress } ) {
+    constructor( { codeManager, environmentManager, progress } ) {
         this.#environmentManager = environmentManager
-        this.#errorManager = errorManager
+        this.#codeManager = codeManager
         this.#progress = progress
         Object.freeze( this )
     }
@@ -25,7 +25,7 @@ class GradingStatus {
         const { status: s2, errors: e2, defects, missing } = this
             .#defects( { context, detected, target } )
         if( s2 === false && missing === false ) { return GradingStatus.#failed( { 'errors': e2 } ) }
-        const { text: defectsNote } = missing === true ? this.#errorManager.message( { 'key': 'grading.noPromptsDoctor', 'values': {} } ) : { 'text': null }
+        const { text: defectsNote } = missing === true ? this.#codeManager.message( { 'key': 'grading.noPromptsDoctor', 'values': {} } ) : { 'text': null }
         const { tips, note: tipsNote, warnings: tipWarnings } = await this
             .#tips( { context, detected } )
         const { nextLoop } = this
@@ -35,12 +35,22 @@ class GradingStatus {
         if( s3 === false ) { return GradingStatus.#failed( { 'errors': e3 } ) }
         const { conformance, warnings: conformanceWarnings } = this
             .#conformance( { context, detected } )
-        const { about } = await this
+        const { about, aboutNotes } = await this
             .#about( { context, target } )
-        const messages = Array
-            .from( new Set( tipWarnings.concat( conformanceWarnings ) ) )
-        const result = { about, conformance, defects, defectsNote, messages, 'namespace': target, nextAction, nextLoop, 'online': false, 'status': true, tips, tipsNote }
+        const { notes } = this
+            .#notes( { 'causes': tipWarnings.concat( conformanceWarnings ), target } )
+        const { entry } = this.#codeManager
+            .entry( { 'code': 'GST-S012', 'values': { target } } )
+        const result = { about, 'codes': aboutNotes.concat( notes, [ entry ] ), conformance, defects, defectsNote, 'namespace': target, nextAction, nextLoop, 'online': false, 'status': true, tips, tipsNote }
         return { result }
+    }
+
+
+    #notes( { causes, target } ) {
+        const notes = causes
+            .filter( ( cause, index, all ) => all.findIndex( ( other ) => other.text === cause.text ) === index )
+            .map( ( cause ) => this.#codeManager.wrap( { 'code': 'GST-W011', 'values': { target }, cause } ).entry )
+        return { notes }
     }
 
 
@@ -54,7 +64,9 @@ class GradingStatus {
         const { status: s3, errors: e3, skip, worklist } = await context
             .worklist( { 'namespace': target, targetGrade } )
         if( s3 === false ) { return GradingStatus.#failed( { 'errors': e3 } ) }
-        const result = { indexPath, 'messages': [], 'mode': 'finalize', 'namespace': target, proofPath, 'recommendation': { skip, worklist }, rollupGrade, rollupStatus, 'status': true, 'target': targetGrade }
+        const { entry } = this.#codeManager
+            .entry( { 'code': 'GST-S014', 'values': { target, 'grade': String( rollupGrade ) } } )
+        const result = { 'codes': [ entry ], indexPath, 'mode': 'finalize', 'namespace': target, proofPath, 'recommendation': { skip, worklist }, rollupGrade, rollupStatus, 'status': true, 'target': targetGrade }
         return { result }
     }
 
@@ -66,7 +78,9 @@ class GradingStatus {
         const { status: s2, errors: e2, skip, worklist } = await context
             .worklist( { 'namespace': target, targetGrade } )
         if( s2 === false ) { return GradingStatus.#failed( { 'errors': e2 } ) }
-        const result = { 'messages': [], 'mode': 'plan', 'namespace': target, skip, 'status': true, 'target': targetGrade, worklist }
+        const { entry } = this.#codeManager
+            .entry( { 'code': 'GST-S015', 'values': { target, 'count': worklist.length } } )
+        const result = { 'codes': [ entry ], 'mode': 'plan', 'namespace': target, skip, 'status': true, 'target': targetGrade, worklist }
         return { result }
     }
 
@@ -80,16 +94,18 @@ class GradingStatus {
         const { status: s2, errors: e2, content: prompts } = context
             .readIsland( { 'file': `${ folder }/prompts.json` } )
         if( s2 === false ) { return GradingStatus.#failed( { 'errors': e2 } ) }
-        if( prompts === null ) { return this.#fail( { 'code': 'GST-001', 'values': { target } } ) }
+        if( prompts === null ) { return this.#fail( { 'code': 'GST-E001', 'values': { target } } ) }
         const skill = prompts[ 'emitSkill' ]
-        if( typeof skill !== 'string' || skill.length === 0 ) { return this.#fail( { 'code': 'GST-002', 'values': { target } } ) }
+        if( typeof skill !== 'string' || skill.length === 0 ) { return this.#fail( { 'code': 'GST-E002', 'values': { target } } ) }
         const { status: s3, errors: e3, content: state } = context
             .readIsland( { 'file': `${ folder }/state.json` } )
         if( s3 === false ) { return GradingStatus.#failed( { 'errors': e3 } ) }
         const { text: promptsPath } = context
             .display( { 'path': join( detected.targetDir, 'prompts.json' ) } )
         const emittedAreaSet = state !== null && Array.isArray( state[ 'emittedAreaSet' ] ) ? state[ 'emittedAreaSet' ] : null
-        const result = { emittedAreaSet, 'messages': [], promptsPath, skill, 'status': true, target, 'taskId': prompts[ 'taskId' ] === undefined ? null : prompts[ 'taskId' ] }
+        const { entry } = this.#codeManager
+            .entry( { 'code': 'GST-S016', 'values': { target } } )
+        const result = { 'codes': [ entry ], emittedAreaSet, promptsPath, skill, 'status': true, target, 'taskId': prompts[ 'taskId' ] === undefined ? null : prompts[ 'taskId' ] }
         return { result }
     }
 
@@ -118,7 +134,8 @@ class GradingStatus {
         const pick = ( doc, key ) => doc === null || doc[ key ] === undefined ? null : doc[ key ]
         const result = {
             'batonStatus': pick( state, 'status' ), 'flow': detected.flow, indexPath, 'indexPresent': index !== null, 'lastUpdatedAt': pick( state, 'lastUpdatedAt' ),
-            'messages': warnings, nextAction, 'rollupGrade': pick( index, 'grade' ), 'rollupStatus': pick( index, 'status' ), 'runId': pick( state, 'runId' ),
+            'codes': this.#notes( { 'causes': warnings, target } ).notes.concat( [ this.#codeManager.entry( { 'code': 'GST-S013', 'values': { target } } ).entry ] ),
+            nextAction, 'rollupGrade': pick( index, 'grade' ), 'rollupStatus': pick( index, 'status' ), 'runId': pick( state, 'runId' ),
             schemaProgress, statePath, 'statePresent': state !== null, 'status': true, 'summary': pick( index, 'summary' ), target, 'tier': detected.tier
         }
         return { result }
@@ -132,7 +149,9 @@ class GradingStatus {
         const { status: s2, errors: e2, defects } = this
             .#defects( { context, detected, target } )
         if( s2 === false ) { return GradingStatus.#failed( { 'errors': e2 } ) }
-        return { 'result': { 'count': defects.length, defects, 'messages': [], 'status': true, target } }
+        const { entry } = this.#codeManager
+            .entry( { 'code': 'GST-S017', 'values': { target, 'count': defects.length } } )
+        return { 'result': { 'codes': [ entry ], 'count': defects.length, defects, 'status': true, target } }
     }
 
 
@@ -148,21 +167,21 @@ class GradingStatus {
         const checked = await grading.AboutConsistencyCheck
             .checkNamespaceAbout( { 'gradingDataRoot': dataRoot, namespace } )
         if( checked.errors.length > 0 ) {
-            const { text: note } = this.#errorManager
-                .text( { 'code': 'GST-006', 'values': { namespace, 'reason': checked.errors.join( '; ' ) } } )
-            return { 'about': { 'checked': false, 'issues': [], note, 'passed': null } }
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'GST-W006', 'values': { namespace, 'reason': checked.errors.join( '; ' ) } } )
+            return { 'about': { 'checked': false, 'issues': [], 'note': entry.text, 'passed': null }, 'aboutNotes': [ entry ] }
         }
         const missing = checked.issues
             .some( ( issue ) => issue.code === 'ABT-002' )
-        const { text: note } = missing === true ? this.#errorManager.message( { 'key': 'grading.noAbout', 'values': { namespace } } ) : { 'text': null }
-        return { 'about': { 'checked': true, 'issues': checked.issues, note, 'passed': checked.passed } }
+        const { text: note } = missing === true ? this.#codeManager.message( { 'key': 'grading.noAbout', 'values': { namespace } } ) : { 'text': null }
+        return { 'about': { 'checked': true, 'issues': checked.issues, note, 'passed': checked.passed }, 'aboutNotes': [] }
     }
 
 
     #conformance( { context, detected } ) {
         const { status, errors, schemaDirs } = context
             .schemaDirs( { 'targetDir': detected.targetDir } )
-        if( status === false ) { return { 'conformance': null, 'warnings': errors.map( ( entry ) => entry.text ) } }
+        if( status === false ) { return { 'conformance': null, 'warnings': errors } }
         const { folder } = context
             .islandFolder( { 'path': detected.targetDir } )
         const rows = schemaDirs
@@ -191,15 +210,15 @@ class GradingStatus {
         const { exists } = context
             .islandExists( { 'file': `${ folder }/prompts.json` } )
         if( exists === false ) {
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'GST-003', 'values': { target } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'GST-E003', 'values': { target } } )
             return { 'status': false, 'errors': [ entry ], 'defects': [], 'missing': true }
         }
         const { status, errors, content: prompts } = context
             .readIsland( { 'file': `${ folder }/prompts.json` } )
         if( status === false ) {
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'GST-004', 'values': { target, 'reason': errors[ 0 ].text } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'GST-E004', 'values': { target, 'reason': errors[ 0 ].text } } )
             return { 'status': false, 'errors': [ entry ], 'defects': [], 'missing': false }
         }
         const pretests = Array.isArray( prompts[ 'pretests' ] ) ? prompts[ 'pretests' ] : []
@@ -233,7 +252,7 @@ class GradingStatus {
 
     async #detect( { target, gradingDataDir, exportDir } ) {
         const { status: s1, errors: e1, context } = await GradingContext
-            .open( { 'errorManager': this.#errorManager, 'environmentManager': this.#environmentManager, 'progress': this.#progress, 'dataDir': gradingDataDir, exportDir } )
+            .open( { 'codeManager': this.#codeManager, 'environmentManager': this.#environmentManager, 'progress': this.#progress, 'dataDir': gradingDataDir, exportDir } )
         if( s1 === false ) { return { 'status': false, 'errors': e1, 'context': null, 'detected': null } }
         const detected = await context
             .target( { target } )
@@ -243,7 +262,7 @@ class GradingStatus {
 
 
     #fail( { code, values } ) {
-        const { entry } = this.#errorManager
+        const { entry } = this.#codeManager
             .entry( { code, values } )
         return GradingStatus
             .#failed( { 'errors': [ entry ] } )
@@ -253,7 +272,7 @@ class GradingStatus {
     #gradingsFolders( { context, folder } ) {
         const { status, errors, folders } = context
             .islandFolders( { folder } )
-        if( status === false ) { return { 'folders': [], 'warnings': errors.map( ( entry ) => entry.text ) } }
+        if( status === false ) { return { 'folders': [], 'warnings': errors } }
         const nested = folders
             .map( ( name ) => {
                 const child = `${ folder }/${ name }`
@@ -275,14 +294,14 @@ class GradingStatus {
         const { AreaDependencyGraph, RequiredLevel, TaskId } = grading
         const loaded = AreaDependencyGraph
             .loadDefaultGraph()
-        if( loaded.errors.length > 0 ) { return this.#nextActionFail( { 'code': 'GST-007', 'reason': loaded.errors.join( '; ' ) } ) }
+        if( loaded.errors.length > 0 ) { return this.#nextActionFail( { 'code': 'GST-E007', 'reason': loaded.errors.join( '; ' ) } ) }
         const { folder } = context
             .islandFolder( { 'path': detected.targetDir } )
         const { status: promptsRead, errors: promptsErrors, content: prompts } = context
             .readIsland( { 'file': `${ folder }/prompts.json` } )
         if( promptsRead === false ) { return { 'status': false, 'errors': promptsErrors, 'nextAction': null } }
         if( prompts === null ) {
-            const { text: note } = this.#errorManager
+            const { text: note } = this.#codeManager
                 .message( { 'key': 'grading.noPromptsNext', 'values': {} } )
             return { 'status': true, 'errors': [], 'nextAction': { 'deterministicNow': { 'areas': [], 'command': null, 'free': true }, 'gated': [], 'nonDeterministic': null, note } }
         }
@@ -303,7 +322,7 @@ class GradingStatus {
             .#namespaceLevel( { RequiredLevel, schemaLevels, 'schemaCount': schemaDirs.length } )
         const evaluated = AreaDependencyGraph
             .evaluate( { 'graph': loaded.graph, 'derivedLevels': { namespaceLevel, 'aboutPresent': aboutProbe.present, 'memberLevel': 'imported' } } )
-        if( evaluated.errors.length > 0 ) { return this.#nextActionFail( { 'code': 'GST-008', 'reason': evaluated.errors.join( '; ' ) } ) }
+        if( evaluated.errors.length > 0 ) { return this.#nextActionFail( { 'code': 'GST-E008', 'reason': evaluated.errors.join( '; ' ) } ) }
         const inFlow = ( name ) => {
             const dependency = AreaDependencyGraph
                 .dependsOnFor( { 'graph': loaded.graph, 'area': name } )
@@ -322,7 +341,7 @@ class GradingStatus {
             } )
         const classifyErrors = classified
             .flatMap( ( item ) => item.result.errors )
-        if( classifyErrors.length > 0 ) { return this.#nextActionFail( { 'code': 'GST-009', 'reason': classifyErrors.join( '; ' ) } ) }
+        if( classifyErrors.length > 0 ) { return this.#nextActionFail( { 'code': 'GST-E009', 'reason': classifyErrors.join( '; ' ) } ) }
         const ofKind = ( kind ) => classified
             .filter( ( item ) => item.result.classification === kind || item.result.classification === 'both' )
             .map( ( item ) => item.name )
@@ -338,14 +357,14 @@ class GradingStatus {
         if( nonDeterministicAreas.length === 0 ) { return { 'status': true, 'errors': [], 'nextAction': { deterministicNow, gated, 'nonDeterministic': null } } }
         const generated = TaskId
             .generate( { 'schemaIdSlug': target, 'areas': nonDeterministicAreas } )
-        if( generated.errors.length > 0 ) { return this.#nextActionFail( { 'code': 'GST-010', 'reason': generated.errors.join( '; ' ) } ) }
+        if( generated.errors.length > 0 ) { return this.#nextActionFail( { 'code': 'GST-E010', 'reason': generated.errors.join( '; ' ) } ) }
         const nonDeterministic = { 'areaSet': nonDeterministicAreas, 'command': command( nonDeterministicAreas ), 'free': false, 'skill': 'grade-score-single', 'taskIdPreview': generated.taskId }
         return { 'status': true, 'errors': [], 'nextAction': { deterministicNow, gated, nonDeterministic } }
     }
 
 
     #nextActionFail( { code, reason } ) {
-        const { entry } = this.#errorManager
+        const { entry } = this.#codeManager
             .entry( { code, 'values': { reason } } )
         return { 'status': false, 'errors': [ entry ], 'nextAction': null }
     }
@@ -364,7 +383,7 @@ class GradingStatus {
             .map( ( tip ) => tip.area )
             .filter( unique )
         if( openSchemas.length === 0 && openAreas.length === 0 ) {
-            const { text: rationale } = this.#errorManager
+            const { text: rationale } = this.#codeManager
                 .message( { 'key': 'grading.loopDone', 'values': {} } )
             const done = `${ cliName } grading state ${ target }`
             return { 'nextLoop': { 'commands': [ done ], 'nextAction': done, 'openAreas': [], 'openSchemas': [], rationale } }
@@ -374,7 +393,7 @@ class GradingStatus {
         const areaCommands = openAreas.length === 0 ? [] : [ `${ cliName } grading non-deterministic ${ target } --emit-prompts --phase ${ openAreas.join( ',' ) }` ]
         const commands = schemaCommands
             .concat( areaCommands )
-        const { text: rationale } = this.#errorManager
+        const { text: rationale } = this.#codeManager
             .message( { 'key': 'grading.loopOpen', 'values': {} } )
         return { 'nextLoop': { commands, 'nextAction': commands[ 0 ], openAreas, openSchemas, rationale } }
     }
@@ -382,24 +401,24 @@ class GradingStatus {
 
     async #openBare( { target, gradingDataDir, exportDir, command } ) {
         if( target.includes( '/' ) ) {
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'GST-005', 'values': { target, command, 'namespace': target.split( '/' )[ 0 ] } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'GST-E005', 'values': { target, command, 'namespace': target.split( '/' )[ 0 ] } } )
             return { 'status': false, 'errors': [ entry ], 'context': null }
         }
         return GradingContext
-            .open( { 'errorManager': this.#errorManager, 'environmentManager': this.#environmentManager, 'progress': this.#progress, 'dataDir': gradingDataDir, exportDir } )
+            .open( { 'codeManager': this.#codeManager, 'environmentManager': this.#environmentManager, 'progress': this.#progress, 'dataDir': gradingDataDir, exportDir } )
     }
 
 
     #schemaProgress( { context, folder } ) {
         const { status: listed, errors: listErrors, folders } = context
             .islandFolders( { 'folder': `${ folder }/_schema` } )
-        if( listed === false ) { return { 'schemaProgress': null, 'warnings': listErrors.map( ( entry ) => entry.text ) } }
+        if( listed === false ) { return { 'schemaProgress': null, 'warnings': listErrors } }
         const rows = folders
             .map( ( name ) => {
                 const { status: read, errors: readErrors, content: state } = context
                     .readIsland( { 'file': `${ folder }/_schema/${ name }/state.json` } )
-                if( read === false ) { return { 'row': { 'runId': null, 'schema': name, 'status': 'unreadable', 'taskComplete': false }, 'warnings': [ readErrors[ 0 ].text ] } }
+                if( read === false ) { return { 'row': { 'runId': null, 'schema': name, 'status': 'unreadable', 'taskComplete': false }, 'warnings': [ readErrors[ 0 ] ] } }
                 const status = state === null || typeof state[ 'status' ] !== 'string' ? 'pending' : state[ 'status' ]
                 const runId = state === null || typeof state[ 'runId' ] !== 'string' ? null : state[ 'runId' ]
                 return { 'row': { runId, 'schema': name, status, 'taskComplete': state !== null && state[ 'taskComplete' ] === true }, 'warnings': [] }
@@ -423,7 +442,7 @@ class GradingStatus {
         const { folders, warnings: folderWarnings } = this
             .#gradingsFolders( { context, folder } )
         if( folders.length === 0 ) {
-            const { text: note } = this.#errorManager
+            const { text: note } = this.#codeManager
                 .message( { 'key': 'grading.noTips', 'values': {} } )
             return { 'tips': [], note, 'warnings': folderWarnings }
         }
@@ -436,7 +455,7 @@ class GradingStatus {
                 const { status: listed, errors: listErrors, files } = context
                     .islandFiles( { 'folder': gradingsFolder } )
                 if( listed === false ) {
-                    warnings.push( listErrors[ 0 ].text )
+                    warnings.push( listErrors[ 0 ] )
                     return done
                 }
                 const { name: logicalName } = GradingStatus
@@ -447,7 +466,7 @@ class GradingStatus {
                 const { status, errors: readErrors, content: raw } = this.#environmentManager
                     .readPath( { 'path': latest.path, 'format': 'text' } )
                 if( status === false ) {
-                    warnings.push( readErrors[ 0 ].text )
+                    warnings.push( readErrors[ 0 ] )
                     return done
                 }
                 const read = grading.Grading
@@ -468,7 +487,7 @@ class GradingStatus {
 
 
     static #failed( { errors } ) {
-        return { 'result': { errors, 'messages': [], 'status': false } }
+        return { 'result': { 'codes': errors, 'status': false } }
     }
 
 

@@ -4,13 +4,13 @@ import { GradingContext } from '../helpers/GradingContext.mjs'
 class GradingTarget {
     static #keys = [ [ 'gradingDataDir', 'set-data-dir' ], [ 'gradingExportDir', 'set-export-dir' ] ]
     #environmentManager
-    #errorManager
+    #codeManager
     #progress
 
 
-    constructor( { errorManager, environmentManager, progress } ) {
+    constructor( { codeManager, environmentManager, progress } ) {
         this.#environmentManager = environmentManager
-        this.#errorManager = errorManager
+        this.#codeManager = codeManager
         this.#progress = progress
         Object.freeze( this )
     }
@@ -18,7 +18,7 @@ class GradingTarget {
 
     async gradingAreas() {
         const { status, errors, context } = await GradingContext
-            .open( { 'errorManager': this.#errorManager, 'environmentManager': this.#environmentManager, 'progress': this.#progress, 'dataDir': null, 'exportDir': null } )
+            .open( { 'codeManager': this.#codeManager, 'environmentManager': this.#environmentManager, 'progress': this.#progress, 'dataDir': null, 'exportDir': null } )
         if( status === false ) { return { errors, 'values': [] } }
         const { grading } = context
             .grading()
@@ -32,14 +32,14 @@ class GradingTarget {
         const values = { 'gradingDataDir': setDataDir, 'gradingExportDir': setExportDir }
         const empty = GradingTarget.#keys
             .filter( ( [ key ] ) => values[ key ] === '' )
-        if( empty.length > 0 ) { return this.#fail( { 'code': 'GTA-002', 'values': { 'flag': empty[ 0 ][ 1 ] } } ) }
+        if( empty.length > 0 ) { return this.#fail( { 'code': 'GTA-E002', 'values': { 'flag': empty[ 0 ][ 1 ] } } ) }
         const { path: configPath } = this.#environmentManager
             .location( { 'name': 'globalConfig', 'override': null } )
         const { text: shownConfig } = this.#environmentManager
             .display( { 'path': configPath } )
         const { exists } = this.#environmentManager
             .exists( { 'path': configPath } )
-        if( exists === false ) { return this.#fail( { 'code': 'GTA-001', 'values': { 'file': shownConfig } } ) }
+        if( exists === false ) { return this.#fail( { 'code': 'GTA-E001', 'values': { 'file': shownConfig } } ) }
         const { status: s1, errors: e1, content } = this.#environmentManager
             .read( { 'profile': 'globalConfig', 'file': null } )
         if( s1 === false ) { return GradingTarget.#failed( { 'errors': e1 } ) }
@@ -65,14 +65,15 @@ class GradingTarget {
         const stored = ( key ) => typeof next[ key ] === 'string' && next[ key ].length > 0 ? next[ key ] : null
         const result = {
             'configPath': shownConfig, 'gradingDataDir': stored( 'gradingDataDir' ), 'gradingExportDir': stored( 'gradingExportDir' ),
-            'messages': [], resolvedDataRoot, resolvedExportRoot, 'status': true, updated
+            'codes': [ this.#codeManager.entry( { 'code': updated === true ? 'GTA-S004' : 'GTA-S005', 'values': { 'file': shownConfig } } ).entry ],
+            resolvedDataRoot, resolvedExportRoot, 'status': true, updated
         }
         return { result }
     }
 
 
     #fail( { code, values } ) {
-        const { entry } = this.#errorManager
+        const { entry } = this.#codeManager
             .entry( { code, values } )
         return GradingTarget
             .#failed( { 'errors': [ entry ] } )
@@ -88,7 +89,7 @@ class GradingTarget {
 
 
     static #failed( { errors } ) {
-        return { 'result': { errors, 'messages': [], 'status': false } }
+        return { 'result': { 'codes': errors, 'status': false } }
     }
 }
 

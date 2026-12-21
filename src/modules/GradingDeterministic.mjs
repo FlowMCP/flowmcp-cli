@@ -12,25 +12,25 @@ class GradingDeterministic {
     static #primitives = { 'prompts': 'prompt', 'resources': 'resource', 'selections': 'selection-member', 'skills': 'skill', 'tools': 'tool' }
     static #schemaTypes = [ 'schema', 'test', 'tool' ]
     #environmentManager
-    #errorManager
+    #codeManager
     #progress
     #schemas
     #validate
 
 
-    constructor( { errorManager, environmentManager, progress } ) {
+    constructor( { codeManager, environmentManager, progress } ) {
         this.#environmentManager = environmentManager
-        this.#errorManager = errorManager
+        this.#codeManager = codeManager
         this.#progress = progress
-        this.#schemas = new Schemas( { errorManager, environmentManager } )
-        this.#validate = new Validate( { errorManager, environmentManager } )
+        this.#schemas = new Schemas( { codeManager, environmentManager } )
+        this.#validate = new Validate( { codeManager, environmentManager } )
         Object.freeze( this )
     }
 
 
     deterministicSummary( { result } ) {
         const verdict = result[ 'status' ] === true ? 'PASS' : 'FAIL'
-        if( result[ 'mode' ] === undefined ) { return { 'summary': `[grading] ${ verdict }: ${ result[ 'errors' ][ 0 ].text }` } }
+        if( result[ 'mode' ] === undefined ) { return { 'summary': `[grading] ${ verdict }: ${ result[ 'codes' ][ 0 ].text }` } }
         const head = [ `[grading] ${ result[ 'target' ] } — ${ verdict }` ]
         const { lines: body } = GradingDeterministic
             .#summaryBody( { result } )
@@ -44,18 +44,18 @@ class GradingDeterministic {
 
     async gradingDeterministic( { target, dryRun, force, gradingDataDir, gradingExportDir, only, quiet, throttleMs, withKeys } ) {
         const { status, errors, context } = await GradingContext
-            .open( { 'errorManager': this.#errorManager, 'environmentManager': this.#environmentManager, 'progress': this.#progress, 'dataDir': gradingDataDir, 'exportDir': gradingExportDir } )
+            .open( { 'codeManager': this.#codeManager, 'environmentManager': this.#environmentManager, 'progress': this.#progress, 'dataDir': gradingDataDir, 'exportDir': gradingExportDir } )
         if( status === false ) { return GradingDeterministic.#failed( { errors } ) }
         const parsed = IdResolver
             .parseSpecId( { 'specId': target } )
-        if( parsed.valid !== true ) { return this.#fail( { 'code': 'GDE-001', 'values': { target, 'reason': String( parsed.error ) } } ) }
+        if( parsed.valid !== true ) { return this.#fail( { 'code': 'GDE-E001', 'values': { target, 'reason': String( parsed.error ) } } ) }
         const onlyFilter = only === null ? null : only.map( ( name ) => GradingDeterministic.#primitives[ name ] )
         const run = { context, dryRun, force, onlyFilter, quiet, throttleMs, withKeys }
         if( parsed.type === 'namespace' ) {
             return this
                 .#namespaceRun( Object.assign( { 'namespace': parsed.namespace }, run ) )
         }
-        if( GradingDeterministic.#schemaTypes.includes( parsed.type ) === false ) { return this.#fail( { 'code': 'GDE-002', 'values': { target, 'type': parsed.type } } ) }
+        if( GradingDeterministic.#schemaTypes.includes( parsed.type ) === false ) { return this.#fail( { 'code': 'GDE-E002', 'values': { target, 'type': parsed.type } } ) }
         return this
             .#schemaRun( Object.assign( { target, parsed, 'skipRollup': false }, run ) )
     }
@@ -63,20 +63,20 @@ class GradingDeterministic {
 
     async gradingReload( { target, gradingDataDir, quiet, withKeys } ) {
         const { status: s1, errors: e1, context } = await GradingContext
-            .open( { 'errorManager': this.#errorManager, 'environmentManager': this.#environmentManager, 'progress': this.#progress, 'dataDir': gradingDataDir, 'exportDir': null } )
+            .open( { 'codeManager': this.#codeManager, 'environmentManager': this.#environmentManager, 'progress': this.#progress, 'dataDir': gradingDataDir, 'exportDir': null } )
         if( s1 === false ) { return GradingDeterministic.#failed( { 'errors': e1 } ) }
         const parsed = IdResolver
             .parseSpecId( { 'specId': target } )
-        if( parsed.valid !== true || [ 'namespace', 'schema' ].includes( parsed.type ) === false ) { return this.#fail( { 'code': 'GDE-010', 'values': { target } } ) }
-        const { status: s2, errors: e2, messages, schemas } = await context
+        if( parsed.valid !== true || [ 'namespace', 'schema' ].includes( parsed.type ) === false ) { return this.#fail( { 'code': 'GDE-E010', 'values': { target } } ) }
+        const { status: s2, errors: e2, notes, schemas } = await context
             .schemasOf( { 'namespace': parsed.namespace } )
-        if( s2 === false ) { return GradingDeterministic.#failed( { 'errors': e2 } ) }
+        if( s2 === false ) { return GradingDeterministic.#failed( { 'errors': notes.concat( e2 ) } ) }
         const chosen = parsed.type === 'schema' ? schemas.filter( ( schema ) => schema.schemaName === parsed.name ) : schemas
         if( chosen.length === 0 ) {
             const available = schemas
                 .map( ( schema ) => schema.schemaName )
                 .join( ', ' )
-            return this.#fail( { 'code': 'GDE-003', 'values': { 'schema': parsed.name, 'namespace': parsed.namespace, available } } )
+            return this.#fail( { 'code': 'GDE-E003', 'values': { 'schema': parsed.name, 'namespace': parsed.namespace, available } } )
         }
         const { useKeys } = context
             .useKeys( { withKeys } )
@@ -94,13 +94,15 @@ class GradingDeterministic {
             .flatMap( ( row ) => row.errors )
         const shown = rows
             .map( ( row ) => row.schema )
-        if( errors.length > 0 ) { return { 'result': { errors, messages, 'mode': 'reload', 'schemaCount': shown.length, 'schemas': shown, 'status': false, target } } }
-        return { 'result': { messages, 'mode': 'reload', 'schemaCount': shown.length, 'schemas': shown, 'status': true, target } }
+        const closing = errors.length > 0
+            ? errors
+            : [ this.#entry( { 'code': 'GDE-S011', 'values': { target, 'count': shown.length } } ) ]
+        return { 'result': { 'codes': notes.concat( closing ), 'mode': 'reload', 'schemaCount': shown.length, 'schemas': shown, 'status': errors.length === 0, target } }
     }
 
 
     #fail( { code, values } ) {
-        const { entry } = this.#errorManager
+        const { entry } = this.#codeManager
             .entry( { code, values } )
         return GradingDeterministic
             .#failed( { 'errors': [ entry ] } )
@@ -108,9 +110,9 @@ class GradingDeterministic {
 
 
     async #namespaceRun( { context, namespace, dryRun, force, onlyFilter, quiet, throttleMs, withKeys } ) {
-        const { status, errors, messages, schemas } = await context
+        const { status, errors, notes, schemas } = await context
             .schemasOf( { namespace } )
-        if( status === false ) { return { 'result': { errors, messages, 'status': false } } }
+        if( status === false ) { return { 'result': { 'codes': notes.concat( errors ), 'status': false } } }
         context
             .report( { quiet, 'text': `namespace ${ namespace }: ${ schemas.length } schema(s) to grade deterministically` } )
         const rows = await schemas
@@ -130,19 +132,21 @@ class GradingDeterministic {
             } ), Promise.resolve( [] ) )
         const failed = rows
             .filter( ( row ) => row.status === false )
-        const result = { messages, 'mode': 'deterministic', 'saved': dryRun !== true, 'schemaCount': rows.length, 'schemas': rows, 'status': true, 'target': namespace }
+        const result = { 'codes': notes, 'mode': 'deterministic', 'saved': dryRun !== true, 'schemaCount': rows.length, 'schemas': rows, 'status': true, 'target': namespace }
         const { errors: rollupErrors } = await this
             .#rollupInto( { context, namespace, result, 'skip': dryRun === true } )
-        const failures = failed.length === 0 ? [] : [ this.#entry( { 'code': 'GDE-009', 'values': { namespace, 'failed': failed.length, 'total': rows.length } } ) ]
+        const failures = failed.length === 0 ? [] : [ this.#entry( { 'code': 'GDE-E009', 'values': { namespace, 'failed': failed.length, 'total': rows.length } } ) ]
         const allErrors = failures
             .concat( rollupErrors )
-        if( allErrors.length === 0 ) { return { result } }
-        return { 'result': Object.assign( result, { 'errors': allErrors, 'status': false } ) }
+        const closing = allErrors.length > 0
+            ? allErrors
+            : [ this.#entry( { 'code': 'GDE-S012', 'values': { 'target': namespace, 'count': rows.length } } ) ]
+        return { 'result': Object.assign( result, { 'codes': notes.concat( closing ), 'status': allErrors.length === 0 } ) }
     }
 
 
     #entry( { code, values } ) {
-        const { entry } = this.#errorManager
+        const { entry } = this.#codeManager
             .entry( { code, values } )
         return entry
     }
@@ -195,10 +199,10 @@ class GradingDeterministic {
     async #schemaRun( { context, target, parsed, dryRun, force, onlyFilter, quiet, throttleMs, withKeys, skipRollup } ) {
         const namespace = parsed.namespace
         const toolFilter = parsed.type === 'tool' || parsed.type === 'test' ? parsed.name : null
-        const { status: s1, errors: e1, messages: loadMessages, schemas } = await context
+        const { status: s1, errors: e1, notes: loadNotes, schemas } = await context
             .schemasOf( { namespace } )
-        if( s1 === false ) { return { 'result': { 'errors': e1, 'messages': loadMessages, 'status': false } } }
-        const { status: s2, errors: e2, schema, messages: pickMessages } = this
+        if( s1 === false ) { return { 'result': { 'codes': loadNotes.concat( e1 ), 'status': false } } }
+        const { status: s2, errors: e2, schema, notes: pickNotes } = this
             .#pick( { schemas, parsed, namespace } )
         if( s2 === false ) { return GradingDeterministic.#failed( { 'errors': e2 } ) }
         const { useKeys } = context
@@ -215,7 +219,9 @@ class GradingDeterministic {
         if( s4 === false ) { return GradingDeterministic.#failed( { 'errors': e4 } ) }
         const { pretest } = GradingDeterministic
             .#scope( { pretestRaw, toolFilter } )
-        const result = { 'hints': [], 'messages': loadMessages.concat( pickMessages ), 'mode': 'deterministic', pretest, 'saved': dryRun !== true, 'status': true, target, validate }
+        const notes = loadNotes
+            .concat( pickNotes )
+        const result = { 'codes': notes, 'hints': [], 'mode': 'deterministic', pretest, 'saved': dryRun !== true, 'status': true, target, validate }
         if( parsed.type === 'test' ) {
             const { status: s5, errors: e5, testScope } = this
                 .#testScope( { pretest, 'tool': toolFilter, 'testIndex': parsed.testIndex } )
@@ -239,11 +245,13 @@ class GradingDeterministic {
             .#writeInto( { context, namespace, schema, validate, pretest, toolFilter, result, 'skip': dryRun === true } )
         const { errors: rollupErrors } = await this
             .#rollupInto( { context, namespace, result, 'skip': dryRun === true || skipRollup === true } )
-        const verdict = passed === true ? [] : [ this.#entry( { 'code': 'GDE-007', 'values': { target, 'reason': hints.length > 0 ? hints.join( '; ' ) : 'no hint' } } ) ]
+        const verdict = passed === true ? [] : [ this.#entry( { 'code': 'GDE-E007', 'values': { target, 'reason': hints.length > 0 ? hints.join( '; ' ) : 'no hint' } } ) ]
         const errors = verdict
             .concat( writeErrors, rollupErrors )
-        if( errors.length === 0 ) { return { result } }
-        return { 'result': Object.assign( result, { errors, 'status': false } ) }
+        const closing = errors.length > 0
+            ? errors
+            : [ this.#entry( { 'code': 'GDE-S013', 'values': { target } } ) ]
+        return { 'result': Object.assign( result, { 'codes': notes.concat( closing ), 'status': errors.length === 0 } ) }
     }
 
 
@@ -254,8 +262,8 @@ class GradingDeterministic {
         if( parsed.type === 'schema' ) {
             const hit = schemas
                 .find( ( schema ) => schema.schemaName === parsed.name )
-            if( hit === undefined ) { return { 'status': false, 'errors': [ this.#entry( { 'code': 'GDE-003', 'values': { 'schema': parsed.name, namespace, available } } ) ], 'schema': null, 'messages': [] } }
-            return { 'status': true, 'errors': [], 'schema': hit, 'messages': [] }
+            if( hit === undefined ) { return { 'status': false, 'errors': [ this.#entry( { 'code': 'GDE-E003', 'values': { 'schema': parsed.name, namespace, available } } ) ], 'schema': null, 'notes': [] } }
+            return { 'status': true, 'errors': [], 'schema': hit, 'notes': [] }
         }
         const matches = schemas
             .filter( ( schema ) => {
@@ -263,21 +271,21 @@ class GradingDeterministic {
                     .toolsOf( { 'main': schema.main } )
                 return Object.hasOwn( tools, parsed.name )
             } )
-        if( matches.length === 0 ) { return { 'status': false, 'errors': [ this.#entry( { 'code': 'GDE-004', 'values': { 'tool': parsed.name, namespace, available } } ) ], 'schema': null, 'messages': [] } }
-        if( matches.length === 1 ) { return { 'status': true, 'errors': [], 'schema': matches[ 0 ], 'messages': [] } }
+        if( matches.length === 0 ) { return { 'status': false, 'errors': [ this.#entry( { 'code': 'GDE-E004', 'values': { 'tool': parsed.name, namespace, available } } ) ], 'schema': null, 'notes': [] } }
+        if( matches.length === 1 ) { return { 'status': true, 'errors': [], 'schema': matches[ 0 ], 'notes': [] } }
         const names = matches
             .map( ( schema ) => schema.schemaName )
             .join( ', ' )
-        const { text } = this.#errorManager
-            .text( { 'code': 'GDE-005', 'values': { 'tool': parsed.name, 'count': matches.length, 'schemas': names, 'used': matches[ 0 ].schemaName } } )
-        return { 'status': true, 'errors': [], 'schema': matches[ 0 ], 'messages': [ text ] }
+        const note = this
+            .#entry( { 'code': 'GDE-W005', 'values': { 'tool': parsed.name, 'count': matches.length, 'schemas': names, 'used': matches[ 0 ].schemaName } } )
+        return { 'status': true, 'errors': [], 'schema': matches[ 0 ], 'notes': [ note ] }
     }
 
 
     #testScope( { pretest, tool, testIndex } ) {
         const toolResults = pretest.results
             .filter( ( item ) => item[ 'name' ] === tool )
-        if( testIndex > toolResults.length ) { return { 'status': false, 'errors': [ this.#entry( { 'code': 'GDE-006', 'values': { 'test': testIndex, tool, 'count': toolResults.length } } ) ], 'testScope': null } }
+        if( testIndex > toolResults.length ) { return { 'status': false, 'errors': [ this.#entry( { 'code': 'GDE-E006', 'values': { 'test': testIndex, tool, 'count': toolResults.length } } ) ], 'testScope': null } }
         const addressed = toolResults[ testIndex - 1 ]
         const testScope = {
             'extreme': addressed[ 'extreme' ] === true, 'large': addressed[ 'large' ] === true,
@@ -302,8 +310,8 @@ class GradingDeterministic {
                 .runTypedTests( { 'main': schema.main, 'schemaSource': schema.sourcePath, handlerMap, resourceHandlerMap, libraries, serverParams, sharedLists, 'fullOutput': false, requestTimeout } )
             return { 'status': true, 'errors': [], 'results': Array.isArray( typedRun[ 'results' ] ) ? typedRun[ 'results' ] : [] }
         } catch( error ) {
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'GDE-011', 'values': { 'schema': schema.schemaName, 'reason': error.message } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'GDE-E011', 'values': { 'schema': schema.schemaName, 'reason': error.message } } )
             return { 'status': false, 'errors': [ entry ], 'results': [] }
         }
     }
@@ -344,12 +352,12 @@ class GradingDeterministic {
         result[ 'gradingsWritten' ] = outcome.written
         if( mapped.skipped.length > 0 ) { result[ 'gradingsSkipped' ] = mapped.skipped }
         if( outcome.problems.length === 0 ) { return { 'errors': [] } }
-        return { 'errors': [ this.#entry( { 'code': 'GDE-008', 'values': { 'schema': schema.schemaName, 'reason': outcome.problems.join( '; ' ) } } ) ] }
+        return { 'errors': [ this.#entry( { 'code': 'GDE-E008', 'values': { 'schema': schema.schemaName, 'reason': outcome.problems.join( '; ' ) } } ) ] }
     }
 
 
     static #failed( { errors } ) {
-        return { 'result': { errors, 'messages': [], 'status': false } }
+        return { 'result': { 'codes': errors, 'status': false } }
     }
 
 

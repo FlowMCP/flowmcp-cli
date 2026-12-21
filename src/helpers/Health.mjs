@@ -1,11 +1,11 @@
 class Health {
     #environmentManager
-    #errorManager
+    #codeManager
 
 
-    constructor( { errorManager, environmentManager } ) {
+    constructor( { codeManager, environmentManager } ) {
         this.#environmentManager = environmentManager
-        this.#errorManager = errorManager
+        this.#codeManager = codeManager
         Object.freeze( this )
     }
 
@@ -27,7 +27,7 @@ class Health {
     warnings( { checks } ) {
         const warnings = checks
             .filter( ( check ) => check.ok === false )
-            .map( ( check ) => check.text )
+            .map( ( check ) => this.#codeManager.entry( { 'code': 'STA-W001', 'values': { 'name': check.name, 'text': check.text } } ).entry )
         return { warnings }
     }
 
@@ -95,7 +95,7 @@ class Health {
 
 
     #build( { name, ok, key, values } ) {
-        const { text } = this.#errorManager
+        const { text } = this.#codeManager
             .message( { key, values } )
         return { 'check': { name, ok, text } }
     }

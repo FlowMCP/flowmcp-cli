@@ -9,7 +9,7 @@ import { Session } from './Session.mjs'
 
 class Engine {
     #environmentManager
-    #errorManager
+    #codeManager
     #definition
     #store
     #redactor
@@ -23,9 +23,9 @@ class Engine {
     #heartbeat
 
 
-    constructor( { environmentManager, errorManager, definition, store, redactor, tokens, state, frozen, now, sleep } ) {
+    constructor( { environmentManager, codeManager, definition, store, redactor, tokens, state, frozen, now, sleep } ) {
         this.#environmentManager = environmentManager
-        this.#errorManager = errorManager
+        this.#codeManager = codeManager
         this.#definition = definition
         this.#store = store
         this.#redactor = redactor
@@ -40,8 +40,8 @@ class Engine {
     }
 
 
-    static create( { environmentManager, errorManager, definition, store, redactor, tokens, state, frozen, now, sleep } ) {
-        const engine = new Engine( { environmentManager, errorManager, definition, store, redactor, tokens, state, frozen, now, sleep } )
+    static create( { environmentManager, codeManager, definition, store, redactor, tokens, state, frozen, now, sleep } ) {
+        const engine = new Engine( { environmentManager, codeManager, definition, store, redactor, tokens, state, frozen, now, sleep } )
         return { engine }
     }
 
@@ -89,8 +89,8 @@ class Engine {
         const entry = this.#state[ 'steps' ][ index ]
         const total = this.#definition[ 'steps' ].length
         const label = `STEP ${ index + 1 }/${ total } ${ step[ 'id' ] }`
-        if( this.#cancelled() ) { return { 'stopped': true, 'finding': { 'code': 'WFL-026', 'values': { 'runId': this.#state[ 'runId' ] } } } }
-        if( this.#now().getTime() > this.#deadline ) { return { 'stopped': true, 'finding': { 'code': 'WFL-025', 'values': { 'minutes': this.#definition[ 'header' ][ 'limits' ][ 'runMinutes' ] } } } }
+        if( this.#cancelled() ) { return { 'stopped': true, 'finding': { 'code': 'WFL-E026', 'values': { 'runId': this.#state[ 'runId' ] } } } }
+        if( this.#now().getTime() > this.#deadline ) { return { 'stopped': true, 'finding': { 'code': 'WFL-E025', 'values': { 'minutes': this.#definition[ 'header' ][ 'limits' ][ 'runMinutes' ] } } } }
         if( Object.hasOwn( step, 'when' ) ) {
             const { found, value } = References
                 .lookup( { 'reference': step[ 'when' ][ 'value' ].replace( /^\{\{|\}\}$/g, '' ), scope } )
@@ -107,9 +107,9 @@ class Engine {
         const context = this.#context( { step, index, scope } )
         const runner = Object.hasOwn( Kinds, step[ 'kind' ] ) ? Kinds[ step[ 'kind' ] ] : LoginKinds[ step[ 'kind' ] ]
         const result = await runner( { context } )
-            .catch( ( thrown ) => ( { 'status': false, 'finding': { 'code': 'WFL-027', 'values': { 'step': step[ 'id' ], 'reason': thrown instanceof Error ? thrown.message : String( thrown ) } }, 'output': null } ) )
+            .catch( ( thrown ) => ( { 'status': false, 'finding': { 'code': 'WFL-E027', 'values': { 'step': step[ 'id' ], 'reason': thrown instanceof Error ? thrown.message : String( thrown ) } }, 'output': null } ) )
         if( result.status === false ) {
-            const { entry: failed } = this.#errorManager
+            const { entry: failed } = this.#codeManager
                 .entry( result.finding )
             Object.assign( entry, { 'status': 'failed', 'finishedAt': this.#now().toISOString(), 'error': failed.text } )
             this.#lineFor( { step, 'text': `${ label }: failed` } )
@@ -189,7 +189,7 @@ class Engine {
 
 
     async #callTool( { tool, params, override } ) {
-        const call = new Call( { 'errorManager': this.#errorManager, 'environmentManager': this.#frozenEnvironment( { override } ) } )
+        const call = new Call( { 'codeManager': this.#codeManager, 'environmentManager': this.#frozenEnvironment( { override } ) } )
         const { result } = await call
             .callTool( { 'toolName': tool, 'jsonArgs': params, 'noCache': true, 'refresh': false } )
         return { result }
@@ -204,13 +204,13 @@ class Engine {
             .filter( ( entry ) => entry[ 'access' ] === 'use' )
             .map( ( entry ) => entry[ 'name' ] )
             .concat( Object.keys( override ) )
-        const errorManager = this.#errorManager
+        const codeManager = this.#codeManager
         const serverParams = ( { required } ) => {
             const denied = required
                 .filter( ( name ) => allowed.includes( name ) === false )
             if( denied.length > 0 ) {
-                const { entry } = errorManager
-                    .entry( { 'code': 'WFL-021', 'values': { 'tokens': denied.join( ', ' ) } } )
+                const { entry } = codeManager
+                    .entry( { 'code': 'WFL-E021', 'values': { 'tokens': denied.join( ', ' ) } } )
                 return { 'status': false, 'errors': [ entry ], 'missing': required, 'serverParams': {}, 'sources': {} }
             }
             const present = required
@@ -281,11 +281,11 @@ class Engine {
 
 
     #finishFailed( { finding } ) {
-        const { entry } = this.#errorManager
+        const { entry } = this.#codeManager
             .entry( finding )
-        const cancelled = finding[ 'code' ] === 'WFL-026'
+        const cancelled = finding[ 'code' ] === 'WFL-E026'
         this.#state[ 'status' ] = cancelled ? 'cancelled' : 'failed'
-        this.#state[ 'failure' ] = { 'code': finding[ 'code' ], 'text': entry.text }
+        this.#state[ 'failure' ] = { 'code': entry.code, 'text': entry.text }
         this.#state[ 'openActions' ] = []
         this.#state[ 'finishedAt' ] = this.#now().toISOString()
         this.#line( { 'text': `FAILED ${ this.#state[ 'runId' ] } ${ entry.text }` } )

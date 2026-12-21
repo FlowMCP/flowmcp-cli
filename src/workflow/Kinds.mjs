@@ -10,7 +10,7 @@ class Kinds {
             .map( ( call ) => ( { 'id': call[ 'id' ], 'tool': call[ 'tool' ], 'params': call[ 'params' ] } ) )
         const { value: calls, missing } = context
             .resolve( { 'value': plain } )
-        if( missing.length > 0 ) { return Kinds.#fail( { 'code': 'WFL-022', 'values': { 'step': step[ 'id' ], 'references': missing.join( ', ' ) } } ) }
+        if( missing.length > 0 ) { return Kinds.#fail( { 'code': 'WFL-E022', 'values': { 'step': step[ 'id' ], 'references': missing.join( ', ' ) } } ) }
         const settled = await Promise
             .allSettled( calls.map( ( call ) => context.callTool( { 'tool': call[ 'tool' ], 'params': call[ 'params' ], 'override': {} } ) ) )
         const outcomes = calls
@@ -19,8 +19,11 @@ class Kinds {
                 if( item.status === 'rejected' ) { return { 'id': call[ 'id' ], 'status': false, 'content': null, 'error': String( item.reason ) } }
                 const { result } = item.value
                 if( result[ 'status' ] === true ) { return { 'id': call[ 'id' ], 'status': true, 'content': result[ 'content' ], 'error': null } }
-                const errors = Array.isArray( result[ 'errors' ] ) ? result[ 'errors' ] : []
-                return { 'id': call[ 'id' ], 'status': false, 'content': null, 'error': errors.map( ( entry ) => entry.text ).join( '; ' ) }
+                const reason = result[ 'codes' ]
+                    .filter( ( entry ) => entry.kind === 'E' )
+                    .map( ( entry ) => entry.text )
+                    .join( '; ' )
+                return { 'id': call[ 'id' ], 'status': false, 'content': null, 'error': reason }
             } )
         const cost = step[ 'calls' ]
             .reduce( ( sum, call ) => sum + ( Object.hasOwn( call, 'costUsdMax' ) ? call[ 'costUsdMax' ] : 0 ), 0 )
@@ -28,7 +31,7 @@ class Kinds {
         const failed = outcomes
             .filter( ( outcome ) => outcome.status === false )
         if( step[ 'onError' ] === 'fail' && failed.length > 0 ) {
-            return Kinds.#fail( { 'code': 'WFL-020', 'values': { 'step': step[ 'id' ], 'calls': failed.map( ( outcome ) => outcome.id ).join( ', ' ), 'reason': failed[ 0 ].error } } )
+            return Kinds.#fail( { 'code': 'WFL-E020', 'values': { 'step': step[ 'id' ], 'calls': failed.map( ( outcome ) => outcome.id ).join( ', ' ), 'reason': failed[ 0 ].error } } )
         }
         const pairs = outcomes
             .map( ( { id, status, content, error } ) => [ id, { status, content, error } ] )
@@ -40,7 +43,7 @@ class Kinds {
         const { step, scope } = context
         const output = await step[ 'handler' ]( { 'input': structuredClone( scope.input ), 'cache': structuredClone( scope.cache ) } )
         const serialized = JSON.stringify( output )
-        if( serialized === undefined ) { return Kinds.#fail( { 'code': 'WFL-027', 'values': { 'step': step[ 'id' ], 'reason': 'handler returned no JSON value' } } ) }
+        if( serialized === undefined ) { return Kinds.#fail( { 'code': 'WFL-E027', 'values': { 'step': step[ 'id' ], 'reason': 'handler returned no JSON value' } } ) }
         return { 'status': true, 'output': JSON.parse( serialized ) }
     }
 
@@ -72,7 +75,7 @@ class Kinds {
             .map( ( item ) => runners[ item[ 'check' ] ]( item ) )
         const failed = checks
             .filter( ( check ) => check.passed === false )
-        if( failed.length > 0 ) { return Kinds.#fail( { 'code': 'WFL-023', 'values': { 'step': step[ 'id' ], 'checks': failed.map( ( check ) => check.label ).join( '; ' ) } } ) }
+        if( failed.length > 0 ) { return Kinds.#fail( { 'code': 'WFL-E023', 'values': { 'step': step[ 'id' ], 'checks': failed.map( ( check ) => check.label ).join( '; ' ) } } ) }
         return { 'status': true, 'output': { 'passed': true, 'checks': checks.map( ( check ) => check.label ) } }
     }
 
@@ -81,7 +84,7 @@ class Kinds {
         const { step } = context
         const { value: question, missing } = context
             .resolve( { 'value': step[ 'question' ] } )
-        if( missing.length > 0 ) { return Kinds.#fail( { 'code': 'WFL-022', 'values': { 'step': step[ 'id' ], 'references': missing.join( ', ' ) } } ) }
+        if( missing.length > 0 ) { return Kinds.#fail( { 'code': 'WFL-E022', 'values': { 'step': step[ 'id' ], 'references': missing.join( ', ' ) } } ) }
         const deadline = new Date( context.now().getTime() + step[ 'timeoutMinutes' ] * 60000 ).toISOString()
         const { actionId } = context
             .openAction( { 'kind': 'ask-user', 'target': step[ 'id' ], 'details': { question, 'options': step[ 'options' ] }, deadline, 'onOpen': null } )
@@ -106,7 +109,7 @@ class Kinds {
         const { step, definition, state } = context
         const { value: rendered, missing } = context
             .resolve( { 'value': step[ 'task' ][ 'template' ] } )
-        if( missing.length > 0 ) { return Kinds.#fail( { 'code': 'WFL-022', 'values': { 'step': step[ 'id' ], 'references': missing.join( ', ' ) } } ) }
+        if( missing.length > 0 ) { return Kinds.#fail( { 'code': 'WFL-E022', 'values': { 'step': step[ 'id' ], 'references': missing.join( ', ' ) } } ) }
         const verification = definition[ 'header' ][ 'verification' ]
         const tasks = step[ 'calls' ]
             .map( ( call ) => {
@@ -144,13 +147,13 @@ class Kinds {
         const { step, scope } = context
         const { status, reason, session } = context
             .sessionView()
-        if( status === false ) { return Kinds.#fail( { 'code': 'WFL-028', 'values': { 'step': step[ 'id' ], 'problems': reason } } ) }
+        if( status === false ) { return Kinds.#fail( { 'code': 'WFL-E028', 'values': { 'step': step[ 'id' ], 'problems': reason } } ) }
         const pairs = step[ 'reads' ]
             .map( ( read ) => read === 'session:main' ? [ 'main', session[ 'main' ] ] : [ 'subagents', session[ 'subagents' ] ] )
         const output = await step[ 'handler' ]( { 'session': Object.fromEntries( pairs ), 'input': structuredClone( scope.input ), 'cache': structuredClone( scope.cache ), 'runId': context.runId } )
         const { problems } = Answer
             .check( { 'schema': step[ 'output' ], 'value': output, 'path': 'output' } )
-        if( problems.length > 0 ) { return Kinds.#fail( { 'code': 'WFL-028', 'values': { 'step': step[ 'id' ], 'problems': problems.join( '; ' ) } } ) }
+        if( problems.length > 0 ) { return Kinds.#fail( { 'code': 'WFL-E028', 'values': { 'step': step[ 'id' ], 'problems': problems.join( '; ' ) } } ) }
         context.recordChecks( { 'callId': null, 'results': [ { 'check': 'custom', 'passed': output[ 'passed' ], 'detail': output[ 'passed' ] ? null : 'evaluation did not pass' } ] } )
         return { 'status': true, output, 'note': output[ 'passed' ] ? 'passed' : 'not passed' }
     }
@@ -226,13 +229,13 @@ class Kinds {
 
     static waitFinding( { waited, step, actionId, context } ) {
         const findings = {
-            'cancelled': { 'code': 'WFL-026', 'values': { 'runId': context.runId } },
+            'cancelled': { 'code': 'WFL-E026', 'values': { 'runId': context.runId } },
             'done': null,
-            'overrun': { 'code': 'WFL-025', 'values': { 'minutes': context.definition[ 'header' ][ 'limits' ][ 'runMinutes' ] } },
-            'timeout': { 'code': 'WFL-024', 'values': { step, actionId } }
+            'overrun': { 'code': 'WFL-E025', 'values': { 'minutes': context.definition[ 'header' ][ 'limits' ][ 'runMinutes' ] } },
+            'timeout': { 'code': 'WFL-E024', 'values': { step, actionId } }
         }
         if( waited.status === 'done' && waited.value !== null && waited.value[ 'late' ] === true ) {
-            return { 'finding': { 'code': 'WFL-024', 'values': { step, actionId } } }
+            return { 'finding': { 'code': 'WFL-E024', 'values': { step, actionId } } }
         }
         return { 'finding': findings[ waited.status ] }
     }

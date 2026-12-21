@@ -19,7 +19,7 @@ import { RunStore } from '../../../src/workflow/RunStore.mjs'
 import { Session } from '../../../src/workflow/Session.mjs'
 import { Tokens } from '../../../src/workflow/Tokens.mjs'
 import { buildHome } from '../homes.mjs'
-import { createErrorManager } from './shared.mjs'
+import { createCodeManager } from './shared.mjs'
 
 
 const cli = { 'name': 'flowmcp', 'version': '0.0.0-test' }
@@ -29,16 +29,33 @@ const sessionId = 'sample-session-0001'
 const accessToken = 'sample-access-token-0001'
 
 
-const codes = ( result ) => ( Array.isArray( result.errors ) ? result.errors : [] )
-    .map( ( entry ) => entry.code )
+const codes = ( result ) => ( Array.isArray( result.codes ) ? result.codes : [] )
+    .filter( ( entry ) => entry.kind === 'E' )
+    .map( ( entry ) => entry.code.replace( /^FMC:R-CLI:/, '' ) )
     .join( ',' )
+
+
+const observed = new Set()
+
+
+const observe = ( { entries } ) => {
+    entries
+        .forEach( ( entry ) => {
+            observed.add( entry.code.replace( /^FMC:R-CLI:/, '' ) )
+            if( entry.cause !== null && typeof entry.cause === 'object' ) { observe( { 'entries': [ entry.cause ] } ) }
+        } )
+    return { 'observed': observed.size }
+}
 
 
 const verdict = ( { checks } ) => {
     const failed = checks
         .filter( ( [ ok ] ) => ok !== true )
         .map( ( [ , label ] ) => label )
-    return { 'result': { 'status': failed.length === 0, 'messages': failed } }
+    const proven = Array
+        .from( observed )
+        .sort()
+    return { 'result': { 'status': failed.length === 0, 'codes': [], 'result': { failed, proven } } }
 }
 
 
@@ -63,7 +80,11 @@ const bootIn = ( { home, cwd } ) => {
     const run = async ( argv ) => {
         const { result } = await executionManager
             .answer( { argv } )
-        return result
+        observe( { 'entries': result.codes } )
+        const payload = result.result === null ? {} : result.result
+        const flat = Object
+            .assign( {}, payload, { 'status': result.status, 'codes': result.codes } )
+        return flat
     }
     return { run, lines }
 }
@@ -203,10 +224,10 @@ const loginRun = async ( { home, run, number, callback } ) => {
 
 const engineHome = ( { overlays } ) => {
     const { home, cwd } = buildHome( { 'name': 'basic', overlays } )
-    const { errorManager } = createErrorManager()
+    const { codeManager } = createCodeManager()
     const { environmentManager } = EnvironmentManager
-        .create( { appConfig, errorManager, 'system': { cli, cwd, home, 'variables': {} } } )
-    return { home, errorManager, environmentManager }
+        .create( { appConfig, codeManager, 'system': { cli, cwd, home, 'variables': {} } } )
+    return { home, codeManager, environmentManager }
 }
 
 
@@ -221,7 +242,7 @@ const step = ( fields ) => Object.assign( { 'progress': 'lines', 'resumable': tr
 
 
 const runEngine = async ( { definition, input, overlays, prepare, fromIndex, verification } ) => {
-    const { home, errorManager, environmentManager } = engineHome( { overlays } )
+    const { home, codeManager, environmentManager } = engineHome( { overlays } )
     const runId = 'wf-20261201-001'
     const clock = { 'ms': Date.parse( '2026-12-01T10:00:00.000Z' ) }
     const now = () => new Date( clock.ms )
@@ -245,7 +266,7 @@ const runEngine = async ( { definition, input, overlays, prepare, fromIndex, ver
     }
     prepare( { store, state } )
     const { engine } = Engine
-        .create( { environmentManager, errorManager, definition, store, redactor, tokens, state, 'frozen': {}, now, sleep } )
+        .create( { environmentManager, codeManager, definition, store, redactor, tokens, state, 'frozen': {}, now, sleep } )
     const { status } = await engine
         .run( { fromIndex, 'pid': 1 } )
     const failure = state[ 'failure' ] === null ? '' : state[ 'failure' ][ 'code' ]
@@ -347,22 +368,22 @@ const calls = {
         return verdict( { 'checks': [
             [ watched.status === true && watched.lines[ 0 ] === `ACTION ${ action[ 'id' ] } ask-user ask`, `watch --next: ${ JSON.stringify( watched.lines ) }` ],
             [ lines.includes( `ACTION ${ action[ 'id' ] } ask-user ask` ), `lines channel: ${ JSON.stringify( lines ) }` ],
-            [ codes( wrong ) === 'WFL-016', `wrong option: ${ codes( wrong ) }` ],
-            [ codes( unknown ) === 'WFL-015', `unknown id: ${ codes( unknown ) }` ],
-            [ codes( noTask ) === 'WFL-015', `no task: ${ codes( noTask ) }` ],
-            [ codes( sessionGiven ) === 'WFL-012', `session on unverified: ${ codes( sessionGiven ) }` ],
-            [ codes( notReady ) === 'WFL-033', `result early: ${ codes( notReady ) }` ],
-            [ codes( busy ) === 'WFL-018', `resume while running: ${ codes( busy ) }` ],
+            [ codes( wrong ) === 'WFL-E016', `wrong option: ${ codes( wrong ) }` ],
+            [ codes( unknown ) === 'WFL-E015', `unknown id: ${ codes( unknown ) }` ],
+            [ codes( noTask ) === 'WFL-E015', `no task: ${ codes( noTask ) }` ],
+            [ codes( sessionGiven ) === 'WFL-E012', `session on unverified: ${ codes( sessionGiven ) }` ],
+            [ codes( notReady ) === 'WFL-E033', `result early: ${ codes( notReady ) }` ],
+            [ codes( busy ) === 'WFL-E018', `resume while running: ${ codes( busy ) }` ],
             [ given.status === true, `submit: ${ codes( given ) }` ],
             [ done.status === true && done.output.answer === 'yes', `run: ${ JSON.stringify( done ) }` ],
             [ cached.status === true && cached.output.answer === 'yes', `cache: ${ codes( cached ) }` ],
-            [ codes( missing ) === 'WFL-032', `cache missing: ${ codes( missing ) }` ],
+            [ codes( missing ) === 'WFL-E032', `cache missing: ${ codes( missing ) }` ],
             [ listed.status === true && listed.runs.length === 1 && listed.runs[ 0 ].state === 'completed', `status list: ${ JSON.stringify( listed.runs ) }` ],
             [ shown.state === 'completed' && shown.resultReady === true && shown.verification === null, `status one: ${ shown.state }` ],
             [ after.lines[ 0 ] === `DONE ${ runId }`, `watch after: ${ JSON.stringify( after.lines ) }` ],
-            [ codes( again ) === 'WFL-034', `resume completed: ${ codes( again ) }` ],
-            [ codes( cancelDone ) === 'WFL-034', `cancel completed: ${ codes( cancelDone ) }` ],
-            [ codes( unknownRun ) === 'WFL-013', `unknown run: ${ codes( unknownRun ) }` ]
+            [ codes( again ) === 'WFL-E034', `resume completed: ${ codes( again ) }` ],
+            [ codes( cancelDone ) === 'WFL-E034', `cancel completed: ${ codes( cancelDone ) }` ],
+            [ codes( unknownRun ) === 'WFL-E013', `unknown run: ${ codes( unknownRun ) }` ]
         ] } )
     },
     'workflowAskCancelledAndResumed': async () => {
@@ -384,12 +405,12 @@ const calls = {
         const log = readFileSync( join( runsFolder( { home } ), runId, 'progress.log' ), 'utf8' )
         return verdict( { 'checks': [
             [ cancelled.status === true && cancelled.requested === true, `cancel: ${ JSON.stringify( cancelled ) }` ],
-            [ codes( stopped ) === 'WFL-026', `stopped: ${ codes( stopped ) }` ],
+            [ codes( stopped ) === 'WFL-E026', `stopped: ${ codes( stopped ) }` ],
             [ shown.state === 'cancelled', `status: ${ shown.state }` ],
-            [ codes( result ) === 'WFL-026', `result: ${ codes( result ) }` ],
-            [ codes( tooFar ) === 'WFL-014', `from 3: ${ codes( tooFar ) }` ],
-            [ codes( gap ) === 'WFL-014', `from 2: ${ codes( gap ) }` ],
-            [ codes( session ) === 'WFL-012', `session: ${ codes( session ) }` ],
+            [ codes( result ) === 'WFL-E026', `result: ${ codes( result ) }` ],
+            [ codes( tooFar ) === 'WFL-E014', `from 3: ${ codes( tooFar ) }` ],
+            [ codes( gap ) === 'WFL-E014', `from 2: ${ codes( gap ) }` ],
+            [ codes( session ) === 'WFL-E012', `session: ${ codes( session ) }` ],
             [ action[ 'id' ] === 'a-02' && given.status === true, `second action: ${ action[ 'id' ] }` ],
             [ done.status === true && done.output.answer === 'no', `resumed: ${ JSON.stringify( done ) }` ],
             [ log.includes( 'resume requested at step 1' ) && log.includes( 'resumed at step 1' ), 'log lines of the resume' ]
@@ -412,12 +433,12 @@ const calls = {
         const shown = await run( [ 'workflow', 'status', runId ] )
         const result = await run( [ 'workflow', 'result', runId ] )
         return verdict( { 'checks': [
-            [ codes( noSession ) === 'WFL-011', `no session: ${ codes( noSession ) }` ],
-            [ codes( wrongInput ) === 'WFL-010', `wrong input: ${ codes( wrongInput ) }` ],
-            [ codes( notObject ) === 'WFL-010', `input not an object: ${ codes( notObject ) }` ],
-            [ codes( taskNoSession ) === 'WFL-011', `task without session: ${ codes( taskNoSession ) }` ],
-            [ codes( taskOther ) === 'WFL-019', `task other session: ${ codes( taskOther ) }` ],
-            [ codes( badAnswer ) === 'WFL-016', `bad answer: ${ codes( badAnswer ) }` ],
+            [ codes( noSession ) === 'WFL-E011', `no session: ${ codes( noSession ) }` ],
+            [ codes( wrongInput ) === 'WFL-E010', `wrong input: ${ codes( wrongInput ) }` ],
+            [ codes( notObject ) === 'WFL-E010', `input not an object: ${ codes( notObject ) }` ],
+            [ codes( taskNoSession ) === 'WFL-E011', `task without session: ${ codes( taskNoSession ) }` ],
+            [ codes( taskOther ) === 'WFL-E019', `task other session: ${ codes( taskOther ) }` ],
+            [ codes( badAnswer ) === 'WFL-E016', `bad answer: ${ codes( badAnswer ) }` ],
             [ submitted.every( ( item ) => item !== null && item.status === true && item.checks.every( ( check ) => check.passed === true ) ), `submits: ${ JSON.stringify( submitted ) }` ],
             [ done.status === true && done.output.agreed === true && done.output.majority === 'blue', `run: ${ JSON.stringify( done ) }` ],
             [ shown.verification !== null && shown.verification.valid === true && shown.verification.atEnd !== null && shown.verification.atEnd.status === 'passed', `verification: ${ JSON.stringify( shown.verification ) }` ],
@@ -480,13 +501,13 @@ const calls = {
         const forcedDone = await forced
         const forcedState = stateOf( { home, 'runId': otherRun } )
         return verdict( { 'checks': [
-            [ codes( stopped ) === 'WFL-026', `stopped: ${ codes( stopped ) }` ],
-            [ codes( unseen ) === 'WFL-035', `resume not in session: ${ codes( unseen ) }` ],
-            [ codes( noSession ) === 'WFL-011', `resume without session: ${ codes( noSession ) }` ],
+            [ codes( stopped ) === 'WFL-E026', `stopped: ${ codes( stopped ) }` ],
+            [ codes( unseen ) === 'WFL-E035', `resume not in session: ${ codes( unseen ) }` ],
+            [ codes( noSession ) === 'WFL-E011', `resume without session: ${ codes( noSession ) }` ],
             [ done.status === true && done.verification.valid === true, `resumed: ${ JSON.stringify( done ) }` ],
-            [ codes( refused ) === 'WFL-019', `other session: ${ codes( refused ) }` ],
-            [ forcedSubmits.every( ( item ) => item.status === true && item.messages.length > 0 ), `forced submits: ${ JSON.stringify( forcedSubmits ) }` ],
-            [ codes( forcedDone ) === 'WFL-028', `forced run: ${ codes( forcedDone ) }` ],
+            [ codes( refused ) === 'WFL-E019', `other session: ${ codes( refused ) }` ],
+            [ forcedSubmits.every( ( item ) => item.status === true && item.codes.some( ( entry ) => entry.kind === 'W' ) ), `forced submits: ${ JSON.stringify( forcedSubmits ) }` ],
+            [ codes( forcedDone ) === 'WFL-E028', `forced run: ${ codes( forcedDone ) }` ],
             [ forcedState[ 'verification' ][ 'valid' ] === false && forcedState[ 'verification' ][ 'sessionChanges' ].length === 1, `forced verification: ${ JSON.stringify( forcedState[ 'verification' ][ 'sessionChanges' ] ) }` ]
         ] } )
     },
@@ -525,12 +546,12 @@ const calls = {
         const renewFails = await run( [ 'workflow', 'start', 'sample-tokens' ] )
         server.close()
         return verdict( { 'checks': [
-            [ codes( noStore ) === 'ENV-035', `no store: ${ codes( noStore ) }` ],
-            [ codes( statusBefore ) === 'ENV-035', `status before: ${ codes( statusBefore ) }` ],
+            [ codes( noStore ) === 'ENV-E035', `no store: ${ codes( noStore ) }` ],
+            [ codes( statusBefore ) === 'ENV-E035', `status before: ${ codes( statusBefore ) }` ],
             [ created.status === true, `create: ${ codes( created ) }` ],
-            [ codes( again ) === 'ENV-036', `create again: ${ codes( again ) }` ],
-            [ codes( unknownLogin ) === 'OAU-012', `unknown login: ${ codes( unknownLogin ) }` ],
-            [ codes( sessionLogin ) === 'WFL-012', `login with session: ${ codes( sessionLogin ) }` ],
+            [ codes( again ) === 'ENV-E036', `create again: ${ codes( again ) }` ],
+            [ codes( unknownLogin ) === 'OAU-E012', `unknown login: ${ codes( unknownLogin ) }` ],
+            [ codes( sessionLogin ) === 'WFL-E012', `login with session: ${ codes( sessionLogin ) }` ],
             [ JSON.stringify( extra.statuses ) === '[404,400,200]', `callback answers: ${ JSON.stringify( extra.statuses ) }` ],
             [ done.status === true && done.state === 'completed', `login: ${ JSON.stringify( done ) }` ],
             [ listed.status === true && listed.tokens.length === 1 && listed.tokens[ 0 ].name === 'SAMPLE_ACCESS_TOKEN' && JSON.stringify( listed ).includes( accessToken ) === false, `store status: ${ JSON.stringify( listed.tokens ) }` ],
@@ -542,7 +563,7 @@ const calls = {
             [ grants.some( ( item ) => item.grant === 'refresh_token' ) && grants[ 0 ].secret === 'sample-client-secret-0001', `grants: ${ JSON.stringify( grants.map( ( item ) => item.grant ) ) }` ],
             [ files.includes( accessToken ) === false && files.includes( 'sample-client-secret-0001' ) === false, 'run files carry no secret' ],
             [ workflows.logins.length === 1 && workflows.logins[ 0 ].ref === 'login:sample', `list: ${ JSON.stringify( workflows.logins ) }` ],
-            [ codes( renewFails ) === 'TOK-007', `renew refused: ${ codes( renewFails ) }` ]
+            [ codes( renewFails ) === 'TOK-E007', `renew refused: ${ codes( renewFails ) }` ]
         ] } )
     },
     'workflowLoginRefused': async () => {
@@ -558,11 +579,11 @@ const calls = {
         const cancelled = await loginRun( { home, run, 'number': 4, 'callback': async ( { runId } ) => run( [ 'workflow', 'cancel', runId ] ) } )
         server.close()
         return verdict( { 'checks': [
-            [ codes( denied.done ) === 'OAU-007', `denied: ${ codes( denied.done ) }` ],
+            [ codes( denied.done ) === 'OAU-E007', `denied: ${ codes( denied.done ) }` ],
             [ denied.url.searchParams.get( 'code_challenge_method' ) === 'S256', 'pkce in the address' ],
-            [ codes( exchange.done ) === 'OAU-008', `exchange: ${ codes( exchange.done ) }` ],
-            [ codes( probe.done ) === 'OAU-009', `probe: ${ codes( probe.done ) }` ],
-            [ codes( cancelled.done ) === 'WFL-026', `cancelled: ${ codes( cancelled.done ) }` ]
+            [ codes( exchange.done ) === 'OAU-E008', `exchange: ${ codes( exchange.done ) }` ],
+            [ codes( probe.done ) === 'OAU-E009', `probe: ${ codes( probe.done ) }` ],
+            [ codes( cancelled.done ) === 'WFL-E026', `cancelled: ${ codes( cancelled.done ) }` ]
         ] } )
     },
     'workflowTokenRules': async () => {
@@ -588,16 +609,16 @@ const calls = {
         writeFileSync( envFile, 'DEMO_KEY=sample-value\nFLOWMCP_DB_KEY=another-store-key-0002\n' )
         const wrongKey = await bootIn( { 'home': stored.home, 'cwd': stored.cwd } ).run( [ 'workflow', 'store', 'status' ] )
         return verdict( { 'checks': [
-            [ codes( noStoreConfig ) === 'TOK-003', `no tokenStore: ${ codes( noStoreConfig ) }` ],
-            [ codes( keyMissing ) === 'TOK-006', `key missing: ${ codes( keyMissing ) }` ],
-            [ codes( clientSecret ) === 'OAU-010', `client secret: ${ JSON.stringify( clientSecret.errors ) }` ],
-            [ codes( template ) === 'OAU-001', `template: ${ codes( template ) }` ],
-            [ codes( notStored ) === 'TOK-004', `not stored: ${ codes( notStored ) }` ],
-            [ codes( callNotStored ) === 'TOK-004', `call not stored: ${ codes( callNotStored ) }` ],
-            [ codes( callBroken ) === 'WFL-002', `call with a broken experimental block: ${ codes( callBroken ) }` ],
-            [ codes( undeclared ) === 'WFL-020' && JSON.stringify( undeclared ).includes( 'WFL-021' ), `undeclared: ${ codes( undeclared ) }` ],
-            [ codes( doubled ) === 'TOK-001', `doubled: ${ codes( doubled ) }` ],
-            [ codes( wrongKey ) === 'ENV-037', `wrong key: ${ codes( wrongKey ) }` ]
+            [ codes( noStoreConfig ) === 'TOK-E003', `no tokenStore: ${ codes( noStoreConfig ) }` ],
+            [ codes( keyMissing ) === 'TOK-E006', `key missing: ${ codes( keyMissing ) }` ],
+            [ codes( clientSecret ) === 'OAU-E010', `client secret: ${ JSON.stringify( clientSecret.codes ) }` ],
+            [ codes( template ) === 'OAU-E001', `template: ${ codes( template ) }` ],
+            [ codes( notStored ) === 'TOK-E004', `not stored: ${ codes( notStored ) }` ],
+            [ codes( callNotStored ) === 'TOK-E004', `call not stored: ${ codes( callNotStored ) }` ],
+            [ codes( callBroken ) === 'WFL-E002', `call with a broken experimental block: ${ codes( callBroken ) }` ],
+            [ codes( undeclared ) === 'WFL-E020' && JSON.stringify( undeclared ).includes( 'WFL-E021' ), `undeclared: ${ codes( undeclared ) }` ],
+            [ codes( doubled ) === 'TOK-E001', `doubled: ${ codes( doubled ) }` ],
+            [ codes( wrongKey ) === 'ENV-E037', `wrong key: ${ codes( wrongKey ) }` ]
         ] } )
     },
     'workflowTokenExpired': async () => {
@@ -611,7 +632,7 @@ const calls = {
         server.close()
         return verdict( { 'checks': [
             [ done.status === true, `login: ${ codes( done ) }` ],
-            [ codes( expired ) === 'TOK-005', `expired: ${ codes( expired ) }` ],
+            [ codes( expired ) === 'TOK-E005', `expired: ${ codes( expired ) }` ],
             [ listed.tokens[ 0 ].hasRefresh === true, `listed: ${ JSON.stringify( listed.tokens ) }` ]
         ] } )
     },
@@ -632,6 +653,30 @@ const calls = {
             [ detached.status === false && typeof detached.reason === 'string', `detach failure: ${ JSON.stringify( detached ) }` ]
         ] } )
     },
+    'workflowRunInline': async () => {
+        const { home, run } = open( { 'overlays': enabled, 'edit': null } )
+        const original = Detach.start
+        Detach.start = () => ( { 'status': true, 'pid': null, 'reason': null } )
+        const first = await run( [ 'workflow', 'start', 'sample-flow', '--input', '{"text":"inline"}' ] )
+        const second = await run( [ 'workflow', 'start', 'sample-flow', '--input', '{"text":"stale"}' ] )
+        Detach.start = () => ( { 'status': false, 'pid': null, 'reason': 'sample refusal' } )
+        const refused = await run( [ 'workflow', 'start', 'sample-flow', '--input', '{"text":"refused"}' ] )
+        Detach.start = original
+        const finished = await run( [ 'workflow', 'run', first.runId ] )
+        const file = join( runsFolder( { home } ), second.runId, 'state.json' )
+        const state = JSON.parse( readFileSync( file, 'utf8' ) )
+        state[ 'heartbeatAt' ] = '2026-01-01T00:00:00.000Z'
+        writeFileSync( file, JSON.stringify( state, null, 4 ) )
+        const cancelled = await run( [ 'workflow', 'cancel', second.runId ] )
+        const shown = await run( [ 'workflow', 'status', second.runId ] )
+        return verdict( { 'checks': [
+            [ first.status === true && first.state === 'started' && first.pid === null, `start: ${ JSON.stringify( first ) }` ],
+            [ finished.status === true && finished.state === 'completed', `run: ${ codes( finished ) } ${ finished.state }` ],
+            [ codes( refused ) === 'WFL-E037', `refused: ${ codes( refused ) }` ],
+            [ cancelled.status === true && cancelled.cancelled === true && cancelled.requested === false, `cancel stale: ${ JSON.stringify( cancelled ) }` ],
+            [ shown.state === 'cancelled', `status after cancel: ${ shown.state }` ]
+        ] } )
+    },
     'workflowEngineSteps': async () => {
         const answered = ( answers ) => ( { store } ) => {
             Object
@@ -639,30 +684,30 @@ const calls = {
                 .forEach( ( [ name, content ] ) => store.writeInbox( { name, content } ) )
             return { 'prepared': true }
         }
-        const failureIs = ( code ) => ( { failure } ) => ( { 'ok': failure === code } )
+        const failureIs = ( code ) => ( { failure } ) => ( { 'ok': failure === `FMC:R-CLI:${ code }` } )
         const rows = await [
-            { 'label': 'user timeout', 'steps': [ step( { 'id': 'ask', 'kind': 'user', 'question': 'Go?', 'options': [ 'yes', 'no' ], 'timeoutMinutes': 1 } ) ], 'limits': { 'runMinutes': 30 }, 'expect': failureIs( 'WFL-024' ) },
-            { 'label': 'run overrun', 'steps': [ step( { 'id': 'ask', 'kind': 'user', 'question': 'Go?', 'options': [ 'yes', 'no' ], 'timeoutMinutes': 5 } ) ], 'limits': { 'runMinutes': 1 }, 'expect': failureIs( 'WFL-025' ) },
-            { 'label': 'question reference', 'steps': [ step( { 'id': 'ask', 'kind': 'user', 'question': 'Go {{input:nope}}?', 'options': [ 'yes', 'no' ], 'timeoutMinutes': 5 } ) ], 'limits': { 'runMinutes': 5 }, 'expect': failureIs( 'WFL-022' ) },
-            { 'label': 'compute throws', 'steps': [ step( { 'id': 'value', 'kind': 'compute', 'handler': async () => { throw new Error( 'sample failure' ) } } ) ], 'limits': { 'runMinutes': 5 }, 'expect': failureIs( 'WFL-027' ) },
-            { 'label': 'compute without value', 'steps': [ step( { 'id': 'value', 'kind': 'compute', 'handler': async () => undefined } ) ], 'limits': { 'runMinutes': 5 }, 'expect': failureIs( 'WFL-027' ) },
-            { 'label': 'tool reference', 'steps': [ step( { 'id': 'call', 'kind': 'toolCall', 'calls': [ { 'id': 'first', 'tool': 'demo/tool/echo', 'params': { 'text': '{{input:nope}}' } } ], 'onError': 'fail' } ) ], 'limits': { 'runMinutes': 5 }, 'expect': failureIs( 'WFL-022' ) },
+            { 'label': 'user timeout', 'steps': [ step( { 'id': 'ask', 'kind': 'user', 'question': 'Go?', 'options': [ 'yes', 'no' ], 'timeoutMinutes': 1 } ) ], 'limits': { 'runMinutes': 30 }, 'expect': failureIs( 'WFL-E024' ) },
+            { 'label': 'run overrun', 'steps': [ step( { 'id': 'ask', 'kind': 'user', 'question': 'Go?', 'options': [ 'yes', 'no' ], 'timeoutMinutes': 5 } ) ], 'limits': { 'runMinutes': 1 }, 'expect': failureIs( 'WFL-E025' ) },
+            { 'label': 'question reference', 'steps': [ step( { 'id': 'ask', 'kind': 'user', 'question': 'Go {{input:nope}}?', 'options': [ 'yes', 'no' ], 'timeoutMinutes': 5 } ) ], 'limits': { 'runMinutes': 5 }, 'expect': failureIs( 'WFL-E022' ) },
+            { 'label': 'compute throws', 'steps': [ step( { 'id': 'value', 'kind': 'compute', 'handler': async () => { throw new Error( 'sample failure' ) } } ) ], 'limits': { 'runMinutes': 5 }, 'expect': failureIs( 'WFL-E027' ) },
+            { 'label': 'compute without value', 'steps': [ step( { 'id': 'value', 'kind': 'compute', 'handler': async () => undefined } ) ], 'limits': { 'runMinutes': 5 }, 'expect': failureIs( 'WFL-E027' ) },
+            { 'label': 'tool reference', 'steps': [ step( { 'id': 'call', 'kind': 'toolCall', 'calls': [ { 'id': 'first', 'tool': 'demo/tool/echo', 'params': { 'text': '{{input:nope}}' } } ], 'onError': 'fail' } ) ], 'limits': { 'runMinutes': 5 }, 'expect': failureIs( 'WFL-E022' ) },
             { 'label': 'tool error continues, money gate stops', 'steps': [
                 step( { 'id': 'call', 'kind': 'toolCall', 'calls': [ { 'id': 'first', 'tool': 'demo/tool/nope', 'params': {}, 'costUsdMax': 2 } ], 'onError': 'continue' } ),
                 step( { 'id': 'check', 'kind': 'gate', 'require': [ { 'check': 'money', 'maxUsd': 1 }, { 'check': 'present', 'values': [ '{{cache:call:calls.first.content}}' ] } ], 'onFail': 'stop-with-code' } )
-            ], 'limits': { 'runMinutes': 5 }, 'expect': ( { failure, state } ) => ( { 'ok': failure === 'WFL-023' && state[ 'costUsd' ] === 2, 'detail': state[ 'costUsd' ] } ) },
-            { 'label': 'subagent late', 'steps': [ step( { 'id': 'ask', 'kind': 'subagents', 'task': { 'template': 'Say it.', 'answer': { 'type': 'object', 'properties': {}, 'required': [] } }, 'calls': [ { 'id': 'one', 'params': {}, 'expect': {}, 'timeoutMinutes': 1 } ] } ) ], 'limits': { 'runMinutes': 30 }, 'expect': failureIs( 'WFL-024' ) },
-            { 'label': 'subagent template reference', 'steps': [ step( { 'id': 'ask', 'kind': 'subagents', 'task': { 'template': 'Say {{input:nope}}.', 'answer': { 'type': 'object', 'properties': {}, 'required': [] } }, 'calls': [ { 'id': 'one', 'params': {}, 'expect': {}, 'timeoutMinutes': 1 } ] } ) ], 'limits': { 'runMinutes': 30 }, 'expect': failureIs( 'WFL-022' ) },
+            ], 'limits': { 'runMinutes': 5 }, 'expect': ( { failure, state } ) => ( { 'ok': failure === 'FMC:R-CLI:WFL-E023' && state[ 'costUsd' ] === 2, 'detail': state[ 'costUsd' ] } ) },
+            { 'label': 'subagent late', 'steps': [ step( { 'id': 'ask', 'kind': 'subagents', 'task': { 'template': 'Say it.', 'answer': { 'type': 'object', 'properties': {}, 'required': [] } }, 'calls': [ { 'id': 'one', 'params': {}, 'expect': {}, 'timeoutMinutes': 1 } ] } ) ], 'limits': { 'runMinutes': 30 }, 'expect': failureIs( 'WFL-E024' ) },
+            { 'label': 'subagent template reference', 'steps': [ step( { 'id': 'ask', 'kind': 'subagents', 'task': { 'template': 'Say {{input:nope}}.', 'answer': { 'type': 'object', 'properties': {}, 'required': [] } }, 'calls': [ { 'id': 'one', 'params': {}, 'expect': {}, 'timeoutMinutes': 1 } ] } ) ], 'limits': { 'runMinutes': 30 }, 'expect': failureIs( 'WFL-E022' ) },
             { 'label': 'subagents disagree', 'steps': [ step( { 'id': 'ask', 'kind': 'subagents', 'task': { 'template': 'Say it.', 'answer': { 'type': 'object', 'properties': { 'word': { 'type': 'string' } }, 'required': [] }, 'compareField': 'word' }, 'calls': [ { 'id': 'one', 'params': {}, 'expect': {}, 'timeoutMinutes': 5 }, { 'id': 'two', 'params': {}, 'expect': {}, 'timeoutMinutes': 5 } ] } ) ], 'limits': { 'runMinutes': 30, 'maxParallelSubagents': 1 }, 'prepare': answered( { 'a-01': { 'answer': { 'word': 'a' }, 'checks': [] }, 'a-02': { 'answer': { 'word': 'b' }, 'checks': [] } } ), 'expect': ( { status, state } ) => ( { 'ok': status === 'completed' && state[ 'result' ][ 'output' ][ 'agreed' ] === false && state[ 'result' ][ 'output' ][ 'majority' ] === null } ) },
-            { 'label': 'cancel before a step', 'steps': [ step( { 'id': 'value', 'kind': 'compute', 'handler': async () => ( { 'x': 1 } ) } ) ], 'limits': { 'runMinutes': 5 }, 'prepare': answered( { 'cancel-0': { 'requestedAt': 'now' } } ), 'expect': ( { status, failure } ) => ( { 'ok': status === 'cancelled' && failure === 'WFL-026' } ) },
+            { 'label': 'cancel before a step', 'steps': [ step( { 'id': 'value', 'kind': 'compute', 'handler': async () => ( { 'x': 1 } ) } ) ], 'limits': { 'runMinutes': 5 }, 'prepare': answered( { 'cancel-0': { 'requestedAt': 'now' } } ), 'expect': ( { status, failure } ) => ( { 'ok': status === 'cancelled' && failure === 'FMC:R-CLI:WFL-E026' } ) },
             { 'label': 'when without value skips', 'steps': [ step( { 'id': 'value', 'kind': 'compute', 'when': { 'value': '{{input:nope}}', 'equals': 'x' }, 'handler': async () => ( { 'x': 1 } ) } ), step( { 'id': 'quiet', 'kind': 'compute', 'progress': 'silent', 'handler': async () => ( { 'y': 2 } ) } ) ], 'limits': { 'runMinutes': 5 }, 'expect': ( { status, state } ) => ( { 'ok': status === 'completed' && state[ 'steps' ][ 0 ][ 'status' ] === 'skipped' && state[ 'result' ][ 'output' ][ 'y' ] === 2 } ) },
             { 'label': 'resume reads the cache', 'steps': [ step( { 'id': 'first', 'kind': 'compute', 'handler': async () => ( { 'n': 0 } ) } ), step( { 'id': 'second', 'kind': 'compute', 'handler': async ( { cache } ) => ( { 'n': cache.first.n + 1 } ) } ) ], 'limits': { 'runMinutes': 5 }, 'fromIndex': 1, 'prepare': ( { store, state } ) => {
                 store.writeStep( { 'position': 1, 'stepId': 'first', 'content': { 'stepId': 'first', 'kind': 'compute', 'output': { 'n': 41 }, 'finishedAt': 'then' } } )
                 Object.assign( state[ 'steps' ][ 0 ], { 'status': 'completed', 'cache': 'steps/01-first.json' } )
                 return { 'prepared': true }
             }, 'expect': ( { status, state } ) => ( { 'ok': status === 'completed' && state[ 'result' ][ 'output' ][ 'n' ] === 42 } ) },
-            { 'label': 'evaluate without session', 'verification': true, 'steps': [ step( { 'id': 'judge', 'kind': 'evaluate', 'reads': [ 'session:main' ], 'handler': async () => ( { 'passed': true } ), 'output': { 'type': 'object', 'properties': { 'passed': { 'type': 'boolean' } }, 'required': [ 'passed' ] } } ) ], 'limits': { 'runMinutes': 5 }, 'expect': failureIs( 'WFL-028' ) },
-            { 'label': 'evaluate wrong output', 'verification': true, 'overlays': withSession, 'steps': [ step( { 'id': 'judge', 'kind': 'evaluate', 'reads': [ 'session:subagents' ], 'handler': async () => ( { 'passed': 'yes' } ), 'output': { 'type': 'object', 'properties': { 'passed': { 'type': 'boolean' } }, 'required': [ 'passed' ] } } ) ], 'limits': { 'runMinutes': 5 }, 'expect': failureIs( 'WFL-028' ) },
+            { 'label': 'evaluate without session', 'verification': true, 'steps': [ step( { 'id': 'judge', 'kind': 'evaluate', 'reads': [ 'session:main' ], 'handler': async () => ( { 'passed': true } ), 'output': { 'type': 'object', 'properties': { 'passed': { 'type': 'boolean' } }, 'required': [ 'passed' ] } } ) ], 'limits': { 'runMinutes': 5 }, 'expect': failureIs( 'WFL-E028' ) },
+            { 'label': 'evaluate wrong output', 'verification': true, 'overlays': withSession, 'steps': [ step( { 'id': 'judge', 'kind': 'evaluate', 'reads': [ 'session:subagents' ], 'handler': async () => ( { 'passed': 'yes' } ), 'output': { 'type': 'object', 'properties': { 'passed': { 'type': 'boolean' } }, 'required': [ 'passed' ] } } ) ], 'limits': { 'runMinutes': 5 }, 'expect': failureIs( 'WFL-E028' ) },
             { 'label': 'evaluate not passed', 'verification': true, 'overlays': withSession, 'steps': [ step( { 'id': 'judge', 'kind': 'evaluate', 'reads': [ 'session:main' ], 'handler': async () => ( { 'passed': false } ), 'output': { 'type': 'object', 'properties': { 'passed': { 'type': 'boolean' } }, 'required': [ 'passed' ] } } ) ], 'limits': { 'runMinutes': 5 }, 'expect': ( { status, state } ) => ( { 'ok': status === 'completed' && state[ 'verification' ][ 'valid' ] === false, 'detail': JSON.stringify( state[ 'verification' ][ 'atEnd' ] ) } ) }
         ]
             .reduce( async ( previous, row ) => {
@@ -676,53 +721,53 @@ const calls = {
         const rows = [
             definitionCase( { 'label': 'valid', 'workflow': validWorkflow(), 'code': null } ),
             definitionCase( { 'label': 'valid bench', 'workflow': benchWorkflow(), 'code': null } ),
-            definitionCase( { 'label': 'not an object', 'workflow': null, 'code': 'WFL-005' } ),
-            definitionCase( { 'label': 'unknown top key', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'extra' ] = 1 } } ), 'code': 'WFL-005' } ),
-            definitionCase( { 'label': 'unknown header key', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'header' ][ 'extra' ] = 1 } } ), 'code': 'WFL-005' } ),
-            definitionCase( { 'label': 'header values', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => Object.assign( workflow[ 'header' ], { 'format': 'x', 'formatVersion': 'x', 'name': 'X', 'version': '', 'description': '', 'type': 'x', 'verification': 'x', 'resumable': 'x', 'harness': { 'name': 'x' } } ) } ), 'code': 'WFL-005' } ),
-            definitionCase( { 'label': 'verification needs named harness', 'workflow': changed( { 'base': benchWorkflow, 'change': ( { workflow } ) => { workflow[ 'header' ][ 'harness' ] = 'any' } } ), 'code': 'WFL-005' } ),
-            definitionCase( { 'label': 'limits not an object', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'header' ][ 'limits' ] = [] } } ), 'code': 'WFL-005' } ),
-            definitionCase( { 'label': 'limits values', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'header' ][ 'limits' ] = { 'maxUsd': 500, 'other': 1 } } } ), 'code': 'WFL-005' } ),
-            definitionCase( { 'label': 'tokenAccess not a list', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'header' ][ 'tokenAccess' ] = {} } } ), 'code': 'WFL-005' } ),
-            definitionCase( { 'label': 'tokenAccess shape', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'header' ][ 'tokenAccess' ] = [ { 'name': 'lower', 'access': 'use' } ] } } ), 'code': 'WFL-005' } ),
-            definitionCase( { 'label': 'tokenAccess twice', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'header' ][ 'tokenAccess' ] = [ { 'name': 'SAMPLE_KEY', 'access': 'use' }, { 'name': 'SAMPLE_KEY', 'access': 'use' } ] } } ), 'code': 'WFL-005' } ),
-            definitionCase( { 'label': 'write outside templates', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'header' ][ 'tokenAccess' ] = [ { 'name': 'SAMPLE_KEY', 'access': 'write' } ] } } ), 'code': 'WFL-009' } ),
-            definitionCase( { 'label': 'benchmark without verification', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'header' ][ 'type' ] = 'benchmark' } } ), 'code': 'WFL-006' } ),
-            definitionCase( { 'label': 'login from a file', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'header' ][ 'type' ] = 'login' } } ), 'code': 'WFL-005' } ),
-            definitionCase( { 'label': 'input not a list', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'input' ] = {} } } ), 'code': 'WFL-005' } ),
-            definitionCase( { 'label': 'input entry', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'input' ] = [ { 'key': 'x' } ] } } ), 'code': 'WFL-005' } ),
-            definitionCase( { 'label': 'result missing', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'result' ] = { 'step': 'nope' } } } ), 'code': 'WFL-005' } ),
-            definitionCase( { 'label': 'steps empty', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'steps' ] = [] } } ), 'code': 'WFL-005' } ),
-            definitionCase( { 'label': 'step id twice', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'steps' ][ 1 ][ 'id' ] = 'call' } } ), 'code': 'WFL-005' } ),
-            definitionCase( { 'label': 'step not an object', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'steps' ].push( null ) } } ), 'code': 'WFL-005' } ),
-            definitionCase( { 'label': 'login kind in a workflow', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'steps' ].push( step( { 'id': 'take', 'kind': 'receive', 'route': '/x' } ) ) } } ), 'code': 'WFL-008' } ),
-            definitionCase( { 'label': 'step keys', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'steps' ][ 1 ] = { 'id': 'value', 'kind': 'compute', 'extra': 1 } } } ), 'code': 'WFL-005' } ),
-            definitionCase( { 'label': 'step fields', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => Object.assign( workflow[ 'steps' ][ 1 ], { 'id': 'Bad', 'progress': 'loud', 'resumable': 'x', 'verification': { 'checks': [ 'custom' ], 'extra': 1 }, 'when': 'x', 'handler': 'x' } ) } ), 'code': 'WFL-005' } ),
-            definitionCase( { 'label': 'checks without verification', 'workflow': changed( { 'base': benchWorkflow, 'change': ( { workflow } ) => { workflow[ 'header' ] = header( { 'name': 'bench-rule', 'verification': false, 'limits': { 'runMinutes': 5 } } ) } } ), 'code': 'WFL-007' } ),
-            definitionCase( { 'label': 'tool calls', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'steps' ][ 0 ][ 'calls' ] = [ { 'id': 'a', 'tool': 'bad', 'params': {} }, { 'id': 'a', 'tool': 'demo/tool/echo', 'params': {} } ]; workflow[ 'steps' ][ 0 ][ 'onError' ] = 'x' } } ), 'code': 'WFL-005' } ),
-            definitionCase( { 'label': 'tool calls empty', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'steps' ][ 0 ][ 'calls' ] = [] } } ), 'code': 'WFL-005' } ),
-            definitionCase( { 'label': 'user fields', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => Object.assign( workflow[ 'steps' ][ 2 ], { 'question': '', 'options': [ 'one' ], 'timeoutMinutes': 99 } ) } ), 'code': 'WFL-005' } ),
-            definitionCase( { 'label': 'gate fields', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => Object.assign( workflow[ 'steps' ][ 3 ], { 'require': [ { 'check': 'evaluate', 'step': 'none' } ], 'onFail': 'x' } ) } ), 'code': 'WFL-005' } ),
-            definitionCase( { 'label': 'gate empty', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'steps' ][ 3 ][ 'require' ] = [] } } ), 'code': 'WFL-005' } ),
-            definitionCase( { 'label': 'subagent task', 'workflow': changed( { 'base': benchWorkflow, 'change': ( { workflow } ) => { workflow[ 'steps' ][ 0 ][ 'task' ] = 'x' } } ), 'code': 'WFL-005' } ),
-            definitionCase( { 'label': 'subagent fields', 'workflow': changed( { 'base': benchWorkflow, 'change': ( { workflow } ) => { workflow[ 'steps' ][ 0 ][ 'task' ] = { 'template': 'x', 'answer': { 'type': 'string' }, 'compareField': 'x', 'extra': 1 }; workflow[ 'steps' ][ 0 ][ 'calls' ] = [ { 'id': 'one' } ] } } ), 'code': 'WFL-005' } ),
-            definitionCase( { 'label': 'subagent calls empty', 'workflow': changed( { 'base': benchWorkflow, 'change': ( { workflow } ) => { workflow[ 'steps' ][ 0 ][ 'calls' ] = [] } } ), 'code': 'WFL-005' } ),
-            definitionCase( { 'label': 'evaluate fields', 'workflow': changed( { 'base': benchWorkflow, 'change': ( { workflow } ) => Object.assign( workflow[ 'steps' ][ 1 ], { 'reads': [ 'x' ], 'handler': 'x', 'output': { 'type': 'object', 'properties': {} } } ) } ), 'code': 'WFL-005' } ),
-            definitionCase( { 'label': 'evaluate needs verification', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'steps' ].push( step( { 'id': 'judge', 'kind': 'evaluate', 'reads': [ 'session:main' ], 'handler': async () => ( {} ), 'output': { 'type': 'boolean' } } ) ) } } ), 'code': 'WFL-005' } ),
-            definitionCase( { 'label': 'receive route', 'source': 'template', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'header' ][ 'type' ] = 'login'; workflow[ 'steps' ] = [ step( { 'id': 'take', 'kind': 'receive', 'resumable': false, 'route': 'x' } ) ] } } ), 'code': 'WFL-005' } ),
-            definitionCase( { 'label': 'login kind can never resume', 'source': 'template', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'header' ][ 'type' ] = 'login'; workflow[ 'steps' ] = [ step( { 'id': 'swap', 'kind': 'exchange' } ) ] } } ), 'code': 'WFL-005' } )
+            definitionCase( { 'label': 'not an object', 'workflow': null, 'code': 'WFL-E005' } ),
+            definitionCase( { 'label': 'unknown top key', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'extra' ] = 1 } } ), 'code': 'WFL-E005' } ),
+            definitionCase( { 'label': 'unknown header key', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'header' ][ 'extra' ] = 1 } } ), 'code': 'WFL-E005' } ),
+            definitionCase( { 'label': 'header values', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => Object.assign( workflow[ 'header' ], { 'format': 'x', 'formatVersion': 'x', 'name': 'X', 'version': '', 'description': '', 'type': 'x', 'verification': 'x', 'resumable': 'x', 'harness': { 'name': 'x' } } ) } ), 'code': 'WFL-E005' } ),
+            definitionCase( { 'label': 'verification needs named harness', 'workflow': changed( { 'base': benchWorkflow, 'change': ( { workflow } ) => { workflow[ 'header' ][ 'harness' ] = 'any' } } ), 'code': 'WFL-E005' } ),
+            definitionCase( { 'label': 'limits not an object', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'header' ][ 'limits' ] = [] } } ), 'code': 'WFL-E005' } ),
+            definitionCase( { 'label': 'limits values', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'header' ][ 'limits' ] = { 'maxUsd': 500, 'other': 1 } } } ), 'code': 'WFL-E005' } ),
+            definitionCase( { 'label': 'tokenAccess not a list', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'header' ][ 'tokenAccess' ] = {} } } ), 'code': 'WFL-E005' } ),
+            definitionCase( { 'label': 'tokenAccess shape', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'header' ][ 'tokenAccess' ] = [ { 'name': 'lower', 'access': 'use' } ] } } ), 'code': 'WFL-E005' } ),
+            definitionCase( { 'label': 'tokenAccess twice', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'header' ][ 'tokenAccess' ] = [ { 'name': 'SAMPLE_KEY', 'access': 'use' }, { 'name': 'SAMPLE_KEY', 'access': 'use' } ] } } ), 'code': 'WFL-E005' } ),
+            definitionCase( { 'label': 'write outside templates', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'header' ][ 'tokenAccess' ] = [ { 'name': 'SAMPLE_KEY', 'access': 'write' } ] } } ), 'code': 'WFL-E009' } ),
+            definitionCase( { 'label': 'benchmark without verification', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'header' ][ 'type' ] = 'benchmark' } } ), 'code': 'WFL-E006' } ),
+            definitionCase( { 'label': 'login from a file', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'header' ][ 'type' ] = 'login' } } ), 'code': 'WFL-E005' } ),
+            definitionCase( { 'label': 'input not a list', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'input' ] = {} } } ), 'code': 'WFL-E005' } ),
+            definitionCase( { 'label': 'input entry', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'input' ] = [ { 'key': 'x' } ] } } ), 'code': 'WFL-E005' } ),
+            definitionCase( { 'label': 'result missing', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'result' ] = { 'step': 'nope' } } } ), 'code': 'WFL-E005' } ),
+            definitionCase( { 'label': 'steps empty', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'steps' ] = [] } } ), 'code': 'WFL-E005' } ),
+            definitionCase( { 'label': 'step id twice', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'steps' ][ 1 ][ 'id' ] = 'call' } } ), 'code': 'WFL-E005' } ),
+            definitionCase( { 'label': 'step not an object', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'steps' ].push( null ) } } ), 'code': 'WFL-E005' } ),
+            definitionCase( { 'label': 'login kind in a workflow', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'steps' ].push( step( { 'id': 'take', 'kind': 'receive', 'route': '/x' } ) ) } } ), 'code': 'WFL-E008' } ),
+            definitionCase( { 'label': 'step keys', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'steps' ][ 1 ] = { 'id': 'value', 'kind': 'compute', 'extra': 1 } } } ), 'code': 'WFL-E005' } ),
+            definitionCase( { 'label': 'step fields', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => Object.assign( workflow[ 'steps' ][ 1 ], { 'id': 'Bad', 'progress': 'loud', 'resumable': 'x', 'verification': { 'checks': [ 'custom' ], 'extra': 1 }, 'when': 'x', 'handler': 'x' } ) } ), 'code': 'WFL-E005' } ),
+            definitionCase( { 'label': 'checks without verification', 'workflow': changed( { 'base': benchWorkflow, 'change': ( { workflow } ) => { workflow[ 'header' ] = header( { 'name': 'bench-rule', 'verification': false, 'limits': { 'runMinutes': 5 } } ) } } ), 'code': 'WFL-E007' } ),
+            definitionCase( { 'label': 'tool calls', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'steps' ][ 0 ][ 'calls' ] = [ { 'id': 'a', 'tool': 'bad', 'params': {} }, { 'id': 'a', 'tool': 'demo/tool/echo', 'params': {} } ]; workflow[ 'steps' ][ 0 ][ 'onError' ] = 'x' } } ), 'code': 'WFL-E005' } ),
+            definitionCase( { 'label': 'tool calls empty', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'steps' ][ 0 ][ 'calls' ] = [] } } ), 'code': 'WFL-E005' } ),
+            definitionCase( { 'label': 'user fields', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => Object.assign( workflow[ 'steps' ][ 2 ], { 'question': '', 'options': [ 'one' ], 'timeoutMinutes': 99 } ) } ), 'code': 'WFL-E005' } ),
+            definitionCase( { 'label': 'gate fields', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => Object.assign( workflow[ 'steps' ][ 3 ], { 'require': [ { 'check': 'evaluate', 'step': 'none' } ], 'onFail': 'x' } ) } ), 'code': 'WFL-E005' } ),
+            definitionCase( { 'label': 'gate empty', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'steps' ][ 3 ][ 'require' ] = [] } } ), 'code': 'WFL-E005' } ),
+            definitionCase( { 'label': 'subagent task', 'workflow': changed( { 'base': benchWorkflow, 'change': ( { workflow } ) => { workflow[ 'steps' ][ 0 ][ 'task' ] = 'x' } } ), 'code': 'WFL-E005' } ),
+            definitionCase( { 'label': 'subagent fields', 'workflow': changed( { 'base': benchWorkflow, 'change': ( { workflow } ) => { workflow[ 'steps' ][ 0 ][ 'task' ] = { 'template': 'x', 'answer': { 'type': 'string' }, 'compareField': 'x', 'extra': 1 }; workflow[ 'steps' ][ 0 ][ 'calls' ] = [ { 'id': 'one' } ] } } ), 'code': 'WFL-E005' } ),
+            definitionCase( { 'label': 'subagent calls empty', 'workflow': changed( { 'base': benchWorkflow, 'change': ( { workflow } ) => { workflow[ 'steps' ][ 0 ][ 'calls' ] = [] } } ), 'code': 'WFL-E005' } ),
+            definitionCase( { 'label': 'evaluate fields', 'workflow': changed( { 'base': benchWorkflow, 'change': ( { workflow } ) => Object.assign( workflow[ 'steps' ][ 1 ], { 'reads': [ 'x' ], 'handler': 'x', 'output': { 'type': 'object', 'properties': {} } } ) } ), 'code': 'WFL-E005' } ),
+            definitionCase( { 'label': 'evaluate needs verification', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'steps' ].push( step( { 'id': 'judge', 'kind': 'evaluate', 'reads': [ 'session:main' ], 'handler': async () => ( {} ), 'output': { 'type': 'boolean' } } ) ) } } ), 'code': 'WFL-E005' } ),
+            definitionCase( { 'label': 'receive route', 'source': 'template', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'header' ][ 'type' ] = 'login'; workflow[ 'steps' ] = [ step( { 'id': 'take', 'kind': 'receive', 'resumable': false, 'route': 'x' } ) ] } } ), 'code': 'WFL-E005' } ),
+            definitionCase( { 'label': 'login kind can never resume', 'source': 'template', 'workflow': changed( { 'base': validWorkflow, 'change': ( { workflow } ) => { workflow[ 'header' ][ 'type' ] = 'login'; workflow[ 'steps' ] = [ step( { 'id': 'swap', 'kind': 'exchange' } ) ] } } ), 'code': 'WFL-E005' } )
         ]
         const templates = [
             templateCase( { 'label': 'valid public client', 'entry': loginEntry( {} ), 'code': null } ),
-            templateCase( { 'label': 'unsupported', 'entry': { 'template': 'atproto', 'params': {} }, 'code': 'OAU-001' } ),
-            templateCase( { 'label': 'unknown param', 'entry': loginEntry( { 'extra': 1 } ), 'code': 'OAU-002' } ),
-            templateCase( { 'label': 'missing param', 'entry': { 'template': 'oauth2', 'params': {} }, 'code': 'OAU-003' } ),
-            templateCase( { 'label': 'param types', 'entry': loginEntry( { 'provides': 'lower', 'authorizeUrl': 'http://example.org', 'clientAuth': 'x', 'scopes': [], 'probe': 'x', 'clientSecret': 'plain', 'port': 80, 'receiveSeconds': 5, 'refresh': 'x', 'quirks': { 'other': 'x' } } ), 'code': 'OAU-004' } ),
-            templateCase( { 'label': 'enum type', 'entry': loginEntry( { 'pkce': 'plain' } ), 'code': 'OAU-004' } ),
-            templateCase( { 'label': 'secret needed', 'entry': loginEntry( { 'clientAuth': 'body' } ), 'code': 'OAU-005' } ),
-            templateCase( { 'label': 'secret forbidden', 'entry': loginEntry( { 'clientSecret': '{{env:SAMPLE_SECRET}}', 'pkce': 'none' } ), 'code': 'OAU-005' } ),
-            templateCase( { 'label': 'port needed', 'entry': loginEntry( { 'redirect': 'https' } ), 'code': 'OAU-005' } ),
-            templateCase( { 'label': 'redirect url only with https', 'entry': loginEntry( { 'redirectUrl': 'https://example.org/back' } ), 'code': 'OAU-005' } ),
+            templateCase( { 'label': 'unsupported', 'entry': { 'template': 'atproto', 'params': {} }, 'code': 'OAU-E001' } ),
+            templateCase( { 'label': 'unknown param', 'entry': loginEntry( { 'extra': 1 } ), 'code': 'OAU-E002' } ),
+            templateCase( { 'label': 'missing param', 'entry': { 'template': 'oauth2', 'params': {} }, 'code': 'OAU-E003' } ),
+            templateCase( { 'label': 'param types', 'entry': loginEntry( { 'provides': 'lower', 'authorizeUrl': 'http://example.org', 'clientAuth': 'x', 'scopes': [], 'probe': 'x', 'clientSecret': 'plain', 'port': 80, 'receiveSeconds': 5, 'refresh': 'x', 'quirks': { 'other': 'x' } } ), 'code': 'OAU-E004' } ),
+            templateCase( { 'label': 'enum type', 'entry': loginEntry( { 'pkce': 'plain' } ), 'code': 'OAU-E004' } ),
+            templateCase( { 'label': 'secret needed', 'entry': loginEntry( { 'clientAuth': 'body' } ), 'code': 'OAU-E005' } ),
+            templateCase( { 'label': 'secret forbidden', 'entry': loginEntry( { 'clientSecret': '{{env:SAMPLE_SECRET}}', 'pkce': 'none' } ), 'code': 'OAU-E005' } ),
+            templateCase( { 'label': 'port needed', 'entry': loginEntry( { 'redirect': 'https' } ), 'code': 'OAU-E005' } ),
+            templateCase( { 'label': 'redirect url only with https', 'entry': loginEntry( { 'redirectUrl': 'https://example.org/back' } ), 'code': 'OAU-E005' } ),
             templateCase( { 'label': 'https with port and url', 'entry': loginEntry( { 'redirect': 'https', 'port': 8765, 'redirectUrl': 'https://example.org/back', 'quirks': { 'prompt': 'consent' }, 'receiveSeconds': 60 } ), 'code': null } )
         ]
         return verdict( { 'checks': rows.concat( templates ) } )
@@ -732,8 +777,8 @@ const calls = {
         const readOf = ( value ) => Experimental.read( { value, 'version': '4.4' } )
         const firstCode = ( answer ) => answer.findings.length === 0 ? null : answer.findings[ 0 ].code
         const experimentalRows = [
-            [ firstCode( readOf( null ) ) === 'WFL-001' && readOf( null ).findings[ 0 ].values.sample === sample, 'experimental missing' ],
-            [ firstCode( readOf( { 'version': '4.4', 'workflows': { 'enabled': false } } ) ) === 'WFL-001', 'experimental disabled' ],
+            [ firstCode( readOf( null ) ) === 'WFL-E001' && readOf( null ).findings[ 0 ].values.sample === sample, 'experimental missing' ],
+            [ firstCode( readOf( { 'version': '4.4', 'workflows': { 'enabled': false } } ) ) === 'WFL-E001', 'experimental disabled' ],
             [ readOf( { 'version': '1', 'workflows': 1, 'tokenStore': { 'file': '' }, 'harnessSessionDirs': [ 1 ], 'oauth': { 'enabled': 'x' }, 'other': 1 } ).findings.length === 6, 'experimental problems' ],
             [ readOf( { 'version': '4.4', 'workflows': { 'enabled': true }, 'oauth': { 'enabled': false, 'logins': {} } } ).experimental.logins !== undefined, 'oauth disabled keeps logins empty' ]
         ]
@@ -818,4 +863,17 @@ const calls = {
 }
 
 
-export { calls }
+const trackedEntries = Object
+    .entries( calls )
+    .map( ( [ name, call ] ) => {
+        const tracked = async () => {
+            observed.clear()
+            return call()
+        }
+        return [ name, tracked ]
+    } )
+const trackedCalls = Object
+    .fromEntries( trackedEntries )
+
+
+export { trackedCalls as calls }

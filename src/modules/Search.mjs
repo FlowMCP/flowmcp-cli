@@ -7,18 +7,18 @@ import { Tokens } from '../workflow/Tokens.mjs'
 class Search {
     static #maxResults = 10
     #environmentManager
-    #errorManager
+    #codeManager
     #schemas
     #skills
     #stored
 
 
-    constructor( { errorManager, environmentManager } ) {
+    constructor( { codeManager, environmentManager } ) {
         this.#environmentManager = environmentManager
-        this.#errorManager = errorManager
+        this.#codeManager = codeManager
         this.#stored = null
-        this.#schemas = new Schemas( { errorManager, environmentManager } )
-        this.#skills = new Skills( { errorManager, 'schemas': this.#schemas } )
+        this.#schemas = new Schemas( { codeManager, environmentManager } )
+        this.#skills = new Skills( { codeManager, 'schemas': this.#schemas } )
         Object.freeze( this )
     }
 
@@ -40,12 +40,12 @@ class Search {
             .toLowerCase()
             .trim()
             .split( /\s+/ )
-        const { status, errors, entries, schemas, messages: catalogMessages } = await this
+        const { status, errors, entries, schemas, notes: catalogNotes } = await this
             .#catalog()
-        if( status === false ) { return { 'result': { errors, 'messages': [], 'status': false } } }
-        const { status: s2, errors: e2, skills, messages: skillMessages } = await this.#skills
+        if( status === false ) { return { 'result': { 'codes': errors, 'status': false } } }
+        const { status: s2, errors: e2, skills, notes: skillNotes } = await this.#skills
             .collect()
-        if( s2 === false ) { return { 'result': { 'errors': e2, 'messages': [], 'status': false } } }
+        if( s2 === false ) { return { 'result': { 'codes': e2, 'status': false } } }
         const skillEntries = skills
             .map( ( item ) => ( {
                 'description': typeof item.skill[ 'description' ] === 'string' ? item.skill[ 'description' ] : '',
@@ -74,13 +74,15 @@ class Search {
             .map( ( item ) => item.tool )
         const envNotes = presented
             .flatMap( ( item ) => item.notes )
-            .filter( ( note, index, all ) => all.indexOf( note ) === index )
-        const { messages: hints } = this
+            .filter( ( note, index, all ) => all.findIndex( ( other ) => other.text === note.text ) === index )
+        const { notes: hints } = this
             .#hints( { 'matchCount': scored.length } )
-        const messages = catalogMessages
-            .concat( skillMessages.map( ( message ) => message.text ) )
-            .concat( envNotes, hints )
-        const result = { 'matchCount': scored.length, messages, query, 'showing': top.length, 'status': true, tools }
+        const { entry: success } = this.#codeManager
+            .entry( { 'code': 'SRH-S004', 'values': { 'count': scored.length, 'showing': top.length } } )
+        const codes = catalogNotes
+            .concat( skillNotes.map( ( note ) => note.entry ) )
+            .concat( envNotes, hints, [ success ] )
+        const result = { codes, 'matchCount': scored.length, query, 'showing': top.length, 'status': true, tools }
         return { result }
     }
 
@@ -100,12 +102,12 @@ class Search {
     async #catalog() {
         const { status, errors, schemas } = await this.#schemas
             .loadAll()
-        if( status === false ) { return { 'status': false, errors, 'entries': [], 'schemas': {}, 'messages': [] } }
+        if( status === false ) { return { 'status': false, errors, 'entries': [], 'schemas': {}, 'notes': [] } }
         const loaded = schemas
             .filter( ( schema ) => schema.loaded === true )
-        const messages = schemas
+        const notes = schemas
             .filter( ( schema ) => schema.loaded === false )
-            .map( ( schema ) => schema.errors[ 0 ].text )
+            .map( ( schema ) => this.#codeManager.wrap( { 'code': 'SRH-W001', 'values': { 'ref': schema.ref }, 'cause': schema.errors[ 0 ] } ).entry )
         const entries = loaded
             .flatMap( ( schema ) => {
                 const { entries: items } = Tools
@@ -116,22 +118,22 @@ class Search {
             .map( ( schema ) => [ schema.ref, schema.main ] )
         const byRef = Object
             .fromEntries( pairs )
-        return { 'status': true, 'errors': [], entries, 'schemas': byRef, messages }
+        return { 'status': true, 'errors': [], entries, 'schemas': byRef, notes }
     }
 
 
     #hints( { matchCount } ) {
         if( matchCount === 0 ) {
-            const { text } = this.#errorManager
-                .message( { 'key': 'search.noMatch', 'values': {} } )
-            return { 'messages': [ text ] }
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'SRH-I002', 'values': {} } )
+            return { 'notes': [ entry ] }
         }
         if( matchCount > Search.#maxResults ) {
-            const { text } = this.#errorManager
-                .message( { 'key': 'search.tooMany', 'values': { 'count': matchCount, 'max': Search.#maxResults } } )
-            return { 'messages': [ text ] }
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'SRH-I003', 'values': { 'count': matchCount, 'max': Search.#maxResults } } )
+            return { 'notes': [ entry ] }
         }
-        return { 'messages': [] }
+        return { 'notes': [] }
     }
 
 
@@ -162,7 +164,9 @@ class Search {
             .#storedNames()
         const missing = ( envRead === true ? absent : required )
             .filter( ( name ) => stored.includes( name ) === false )
-        const notes = envRead === true ? [] : envErrors.map( ( entry ) => entry.text )
+        const notes = envRead === true
+            ? []
+            : envErrors.map( ( cause ) => this.#codeManager.wrap( { 'code': 'SRH-W005', 'values': { 'tool': entry.toolName }, cause } ).entry )
         const { meta } = Tools
             .meta( { main, 'routeName': entry.routeName } )
         const { requiredParams, optionalParams } = Tools

@@ -9,7 +9,8 @@ import { directCalls } from './direct.mjs'
 import { buildHome } from './homes.mjs'
 
 
-const codePattern = /\b[A-Z]{3}-\d{3}\b/g
+const codePattern = /\b[A-Z]{3}-[EWIS]\d{3}\b/g
+const fullPattern = /^FMC:R-CLI:([A-Z][A-Z0-9]{1,11}-[EWIS][0-9]{3})$/
 
 
 const listText = ( { values } ) => {
@@ -53,17 +54,18 @@ const matches = ( { pattern, path } ) => {
 
 
 const failCodes = {
-    'createResource': 'ENV-013', 'envBackup': 'ENV-013', 'envDiff': 'ENV-026', 'envRestore': 'ENV-026', 'folders': 'ENV-017',
-    'inputFiles': 'ENV-025', 'list': 'ENV-017', 'prepareFolder': 'ENV-033', 'read': 'ENV-019', 'readPath': 'ENV-026',
-    'remove': 'ENV-016', 'resourceTarget': 'ENV-030', 'rewritePath': 'ENV-029', 'schemaSources': 'ENV-021', 'serverParams': 'ENV-019',
-    'sourceFiles': 'ENV-024', 'write': 'ENV-013', 'writeSource': 'ENV-028'
+    'createResource': 'ENV-E013', 'envBackup': 'ENV-E013', 'envDiff': 'ENV-E026', 'envRestore': 'ENV-E026', 'folders': 'ENV-E017',
+    'inputFiles': 'ENV-E025', 'list': 'ENV-E017', 'prepareFolder': 'ENV-E033', 'read': 'ENV-E019', 'readPath': 'ENV-E026',
+    'remove': 'ENV-E016', 'resourceTarget': 'ENV-E030', 'rewritePath': 'ENV-E029', 'schemaSources': 'ENV-E021', 'serverParams': 'ENV-E019',
+    'sourceFiles': 'ENV-E024', 'write': 'ENV-E013', 'writeSource': 'ENV-E028'
 }
 
 
 const failure = ( { method } ) => {
     if( Object.hasOwn( failCodes, method ) === false ) { throw new Error( `no fail code for '${ method }'` ) }
     const code = failCodes[ method ]
-    const entry = { code, 'fix': null, 'severity': 'ERROR', 'text': `${ code }: test failure in ${ method }` }
+    const full = `FMC:R-CLI:${ code }`
+    const entry = { 'code': full, 'kind': 'E', 'text': `${ full }: test failure in ${ method }`, 'fix': null, 'cause': null }
     return { 'status': false, 'errors': [ entry ] }
 }
 
@@ -123,31 +125,44 @@ const checkFiles = ( { expected, changes } ) => {
 }
 
 
+const shortOf = ( { entry } ) => {
+    const match = typeof entry.code === 'string' ? entry.code.match( fullPattern ) : null
+    const own = match === null ? `not-full-form:${ String( entry.code ) }` : match[ 1 ]
+    const hasCause = entry.cause !== null && typeof entry.cause === 'object'
+    if( hasCause === false ) { return { 'short': own } }
+    return { 'short': `${ own }<${ shortOf( { 'entry': entry.cause } ).short }` }
+}
+
+
 const checkAnswer = ( { expect, result, stderr } ) => {
-    const errorCodes = Array.isArray( result.errors ) ? result.errors.map( ( entry ) => entry.code ) : []
-    const withoutErrors = Object
-        .assign( {}, result, { 'errors': null } )
-    const messageText = [ stderr, JSON.stringify( withoutErrors ) ]
-        .join( '\n' )
+    const answerCodes = Array.isArray( result.codes ) ? result.codes.map( ( entry ) => shortOf( { entry } ).short ) : []
     const messageCodes = Array
-        .from( new Set( messageText.match( codePattern ) === null ? [] : messageText.match( codePattern ) ) )
+        .from( new Set( stderr.match( codePattern ) === null ? [] : stderr.match( codePattern ) ) )
     const statusProblems = expect.status === null || result.status === expect.status
         ? []
         : [ `status ${ result.status }, expected ${ expect.status }` ]
     const wantedCodes = expect.codes === null ? null : Array.from( new Set( expect.codes ) ).sort()
-    const foundCodes = Array.from( new Set( errorCodes ) ).sort()
+    const foundCodes = Array.from( new Set( answerCodes ) ).sort()
     const codeProblems = wantedCodes === null || wantedCodes.join( ',' ) === foundCodes.join( ',' )
         ? []
         : [ `codes ${ listText( { 'values': foundCodes } ).text }, expected ${ listText( { 'values': wantedCodes } ).text }` ]
-    const wantedMessages = expect.messages === undefined ? [] : expect.messages
-    const messageProblems = wantedMessages
-        .filter( ( code ) => messageCodes.includes( code ) === false )
-        .map( ( code ) => `message code ${ code } missing, found ${ listText( { 'values': messageCodes } ).text }` )
+    const payload = result.result !== null && typeof result.result === 'object' ? result.result : {}
     const wantedFields = expect.fields === undefined ? [] : expect.fields
     const fieldProblems = wantedFields
-        .filter( ( field ) => Object.hasOwn( result, field ) === false )
+        .filter( ( field ) => Object.hasOwn( payload, field ) === false )
         .map( ( field ) => `field ${ field } missing` )
-    return { 'problems': statusProblems.concat( codeProblems, messageProblems, fieldProblems ), errorCodes, messageCodes }
+    return { 'problems': statusProblems.concat( codeProblems, fieldProblems ), answerCodes, messageCodes }
+}
+
+
+const checkProves = ( { testCase, proven } ) => {
+    if( Object.hasOwn( testCase, 'proves' ) === false ) { return { 'problems': [] } }
+    const wanted = Array
+        .from( new Set( testCase.proves ) )
+        .sort()
+    const same = wanted.join( ',' ) === proven.join( ',' )
+    const problems = same ? [] : [ `proves ${ listText( { 'values': proven } ).text }, expected ${ listText( { 'values': wanted } ).text }` ]
+    return { problems }
 }
 
 
@@ -159,9 +174,15 @@ const runDirect = async ( { testCase } ) => {
     const { result } = await insideFolder( { folder, 'run': () => directCalls[ testCase.call ]() } )
     const seconds = ( performance.now() - startTime ) / 1000
     const cpu = process.cpuUsage( startCpu )
-    const { problems, errorCodes, messageCodes } = checkAnswer( { 'expect': testCase.expect, result, 'stderr': '' } )
+    const { problems: answerProblems, answerCodes, messageCodes } = checkAnswer( { 'expect': testCase.expect, result, 'stderr': '' } )
+    const verdictPayload = result.result !== null && typeof result.result === 'object' ? result.result : {}
+    const failedChecks = Array.isArray( verdictPayload.failed ) ? verdictPayload.failed : []
+    const proven = Array.isArray( verdictPayload.proven ) ? verdictPayload.proven : []
+    const checkProblems = answerProblems.length === 0 ? [] : answerProblems.concat( failedChecks.map( ( label ) => `failed check: ${ label }` ) )
+    const { problems: proofProblems } = checkProves( { testCase, proven } )
+    const problems = checkProblems.concat( proofProblems )
     const measured = { 'seconds': Math.round( seconds * 1000 ) / 1000, 'cpuSeconds': Math.round( ( cpu.user + cpu.system ) / 1000 ) / 1000 }
-    return { 'ok': problems.length === 0, problems, errorCodes, messageCodes, measured, 'changes': null, 'home': null }
+    return { 'ok': problems.length === 0, problems, answerCodes, messageCodes, proven, measured, 'changes': null, 'home': null }
 }
 
 
@@ -276,12 +297,12 @@ const runCase = async ( { testCase } ) => {
     const cpuSeconds = ( cpu.user + cpu.system ) / 1e6
     const after = snapshot( { home } ).files
     const changes = fileChanges( { before, after } )
-    const { problems: answerProblems, errorCodes, messageCodes } = checkAnswer( { 'expect': testCase.expect, 'result': answered.result, 'stderr': answered.stderr } )
+    const { problems: answerProblems, answerCodes, messageCodes } = checkAnswer( { 'expect': testCase.expect, 'result': answered.result, 'stderr': answered.stderr } )
     const { problems: fileProblems } = checkFiles( { 'expected': testCase.expect.files, changes } )
     const problems = answered.problems
         .concat( answerProblems, fileProblems )
     const measured = { 'seconds': Math.round( seconds * 1000 ) / 1000, 'cpuSeconds': Math.round( cpuSeconds * 1000 ) / 1000 }
-    return { 'ok': problems.length === 0, problems, errorCodes, messageCodes, measured, changes, home }
+    return { 'ok': problems.length === 0, problems, answerCodes, messageCodes, 'proven': null, measured, changes, home }
 }
 
 

@@ -130,8 +130,8 @@ const commandConfig = {
     },
 
     'requirements': {
-        'initialized':   { 'code': 'CMD-070', 'description': 'The CLI is set up ({cliName} init has run).' },
-        'schemaFolders': { 'code': 'CMD-071', 'description': 'At least one schema folder is configured in schemaFolders[].' }
+        'initialized':   { 'code': 'CMD-E070', 'description': 'The CLI is set up ({cliName} init has run).' },
+        'schemaFolders': { 'code': 'CMD-E071', 'description': 'At least one schema folder is configured in schemaFolders[].' }
     },
 
     'tree': {

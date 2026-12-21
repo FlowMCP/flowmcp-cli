@@ -9,27 +9,27 @@ class Migrate {
     static #skillsStart = /,?\s*['"]?skills['"]?\s*:\s*\{/
     static #listPath = /[/\\]_lists[/\\]/
     #environmentManager
-    #errorManager
+    #codeManager
     #schemas
 
 
-    constructor( { errorManager, environmentManager } ) {
+    constructor( { codeManager, environmentManager } ) {
         this.#environmentManager = environmentManager
-        this.#errorManager = errorManager
-        this.#schemas = new Schemas( { errorManager, environmentManager } )
+        this.#codeManager = codeManager
+        this.#schemas = new Schemas( { codeManager, environmentManager } )
         Object.freeze( this )
     }
 
 
     async migrate( { schemaPath, all, dryRun } ) {
-        if( schemaPath === null && all === false ) { return this.#fail( { 'code': 'MIG-001', 'values': {} } ) }
+        if( schemaPath === null && all === false ) { return this.#fail( { 'code': 'MIG-E001', 'values': {} } ) }
         const { path: cwd } = this.#environmentManager
             .workingFolder()
         const target = schemaPath === null ? cwd : schemaPath
         const { status, errors, kind, files } = this.#environmentManager
             .inputFiles( { 'path': target, 'extensions': Migrate.#extensions, 'recursive': true } )
-        if( status === false ) { return { 'result': { errors, 'messages': [], 'status': false } } }
-        if( all === true && kind !== 'folder' ) { return this.#fail( { 'code': 'MIG-002', 'values': { 'path': target } } ) }
+        if( status === false ) { return { 'result': { 'codes': errors, 'status': false } } }
+        if( all === true && kind !== 'folder' ) { return this.#fail( { 'code': 'MIG-E002', 'values': { 'path': target } } ) }
         const results = files
             .map( ( filePath ) => {
                 const { report } = this
@@ -40,11 +40,11 @@ class Migrate {
             .filter( ( report ) => report.action === action )
             .length
         const failed = count( 'failed' )
-        const result = { dryRun, failed, 'messages': [], 'migrated': count( 'migrated' ), results, 'skipped': count( 'skipped' ), 'status': failed === 0, 'total': results.length }
-        if( failed === 0 ) { return { result } }
-        const { entry } = this.#errorManager
-            .entry( { 'code': 'MIG-003', 'values': { failed } } )
-        return { 'result': Object.assign( result, { 'errors': [ entry ] } ) }
+        const { entry } = failed === 0
+            ? this.#codeManager.entry( { 'code': 'MIG-S005', 'values': { 'migrated': count( 'migrated' ), 'skipped': count( 'skipped' ), 'mode': dryRun === true ? 'dry run' : 'written' } } )
+            : this.#codeManager.entry( { 'code': 'MIG-E003', 'values': { failed } } )
+        const result = { 'codes': [ entry ], dryRun, failed, 'migrated': count( 'migrated' ), results, 'skipped': count( 'skipped' ), 'status': failed === 0, 'total': results.length }
+        return { result }
     }
 
 
@@ -53,15 +53,16 @@ class Migrate {
         const profile = isGlobal === true ? 'globalConfig' : 'localConfig'
         const { status, errors, content } = this.#environmentManager
             .read( { profile, 'file': null } )
-        if( status === false ) { return { 'result': { errors, 'messages': [], 'status': false } } }
+        if( status === false ) { return { 'result': { 'codes': errors, 'status': false } } }
         const { path } = this.#environmentManager
             .location( { 'name': profile, 'override': null } )
         const { text: configPath } = this.#environmentManager
             .display( { path } )
-        const base = { 'backup': null, configPath, dryRun, 'messages': [], scope, 'status': true }
+        const base = { 'backup': null, configPath, dryRun, scope, 'status': true }
         const groups = content[ 'groups' ]
         if( groups === undefined || groups === null || typeof groups !== 'object' ) {
-            return { 'result': Object.assign( base, { 'changes': [], 'entriesFailed': 0, 'entriesMigrated': 0, 'entriesSkipped': 0, 'groupsProcessed': 0 } ) }
+            return this
+                .#configResult( { 'result': Object.assign( base, { 'changes': [], 'entriesFailed': 0, 'entriesMigrated': 0, 'entriesSkipped': 0, 'groupsProcessed': 0 } ) } )
         }
         const processed = await Object
             .entries( groups )
@@ -92,7 +93,7 @@ class Migrate {
             .fromEntries( groupPairs )
         const { status: written, errors: writeErrors, backup: backupPath } = this.#environmentManager
             .write( { profile, 'file': null, 'content': Object.assign( {}, content, { 'groups': nextGroups } ) } )
-        if( written === false ) { return { 'result': { 'errors': writeErrors, 'messages': [], 'status': false } } }
+        if( written === false ) { return { 'result': { 'codes': writeErrors, 'status': false } } }
         const { text: backup } = this.#environmentManager
             .display( { 'path': backupPath } )
         return this
@@ -101,17 +102,21 @@ class Migrate {
 
 
     #configResult( { result } ) {
-        if( result.entriesFailed === 0 ) { return { result } }
-        const { entry } = this.#errorManager
-            .entry( { 'code': 'MIG-004', 'values': { 'failed': result.entriesFailed } } )
-        return { 'result': Object.assign( result, { 'errors': [ entry ], 'status': false } ) }
+        if( result.entriesFailed === 0 ) {
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'MIG-S006', 'values': { 'scope': result.scope, 'mode': result.dryRun === true ? 'dry run' : 'written' } } )
+            return { 'result': Object.assign( result, { 'codes': [ entry ] } ) }
+        }
+        const { entry } = this.#codeManager
+            .entry( { 'code': 'MIG-E004', 'values': { 'failed': result.entriesFailed } } )
+        return { 'result': Object.assign( result, { 'codes': [ entry ], 'status': false } ) }
     }
 
 
     #fail( { code, values } ) {
-        const { entry } = this.#errorManager
+        const { entry } = this.#codeManager
             .entry( { code, values } )
-        return { 'result': { 'errors': [ entry ], 'messages': [], 'status': false } }
+        return { 'result': { 'codes': [ entry ], 'status': false } }
     }
 
 
@@ -176,7 +181,7 @@ class Migrate {
         const { text: file } = this.#environmentManager
             .display( { 'path': filePath } )
         if( Migrate.#listPath.test( filePath ) ) {
-            const { text: reason } = this.#errorManager
+            const { text: reason } = this.#codeManager
                 .message( { 'key': 'migrate.listSkipped', 'values': {} } )
             return { 'report': { 'action': 'skipped', file, reason } }
         }
@@ -195,12 +200,12 @@ class Migrate {
             .concat( hasV3 === true ? [ 'version 3.x.x -> 4.0.0' ] : [] )
             .concat( hasSkills === true ? [ 'remove main.skills (v4 forbids)' ] : [] )
         if( changes.length === 0 ) {
-            const { text: reason } = this.#errorManager
+            const { text: reason } = this.#codeManager
                 .message( { 'key': 'migrate.nothing', 'values': {} } )
             return { 'report': { 'action': 'skipped', file, reason } }
         }
         if( dryRun === true ) {
-            const { text: reason } = this.#errorManager
+            const { text: reason } = this.#codeManager
                 .message( { 'key': 'migrate.dryRun', 'values': { 'changes': changes.join( ', ' ) } } )
             return { 'report': { 'action': 'migrated', file, reason } }
         }
@@ -214,7 +219,7 @@ class Migrate {
             .rewritePath( { 'path': filePath, 'content': updated } )
         if( written === false ) { return { 'report': { 'action': 'failed', file, 'reason': writeErrors[ 0 ].text } } }
         const key = hasSkills === true ? 'migrate.doneSkills' : 'migrate.done'
-        const { text: reason } = this.#errorManager
+        const { text: reason } = this.#codeManager
             .message( { key, 'values': { 'version': hasV3 === true || hasSkills === true ? 'v4' : 'v3' } } )
         return { 'report': { 'action': 'migrated', backup, file, reason } }
     }

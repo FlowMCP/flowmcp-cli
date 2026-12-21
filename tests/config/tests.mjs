@@ -4,9 +4,9 @@ import { resolve } from 'node:path'
 
 const testConfig = {
     'kinds': {
-        'command': 'One command line through the real chain (boot, then answer) in a fresh test home. Checks status, error codes, message codes, result fields and the files written or removed.',
-        'fault': 'Same as command, but one method of the environment manager breaks on purpose. Mode throw (default): it throws, and the module answers with its own <PREFIX>-099. Mode fail: its nth call answers status false with an ENV code, and the module passes that code on instead of swallowing it.',
-        'direct': 'One manager or helper called directly through a named call in tests/support/direct.mjs, for codes that no command line can reach (broken code tables, broken configs).',
+        'command': 'One command line through the real chain (boot, then answer) in a fresh test home. Checks status, the codes of the answer, payload fields and the files written or removed.',
+        'fault': 'Same as command, but one method of the environment manager breaks on purpose. Mode throw (default): it throws, and the module answers with its own <CLASS>-E099. Mode fail: its nth call answers status false with an ENV code, and the module passes that code on instead of swallowing it.',
+        'direct': 'One manager or helper called directly through a named call in tests/support/direct.mjs, for codes that no command line can reach (broken code tables, broken configs). A direct call that runs command lines may list in proves exactly the codes that appeared in those answers (causes included); the runner compares the list.',
         'live': 'Command case against the real schema folder or the network. Never in the fast tier.',
         'package': 'Process case in which the module hook tests/support/packageFault.mjs replaces flowmcp-grading by the real package with one member changed: fault.member (Export or Export.method) gives a fixed value, throws, is missing, or the whole package cannot be loaded (fault.mode value, throw, missing, unavailable). Reaches the codes that only a failure inside the grading package raises.',
         'process': 'Command case run as its own process (node src/index.mjs) with HOME set to the test home. Checks in addition the exit code (0 when status is true, else 1) and that no output stream shows the test home path, in either spelling of the temp folder.'
@@ -17,9 +17,8 @@ const testConfig = {
     },
     'expect': {
         'status': 'true or false; null = not checked',
-        'codes': 'exactly the codes in result.errors, order does not matter; [] = no error; null = not checked',
-        'messages': 'codes that must appear anywhere in the result outside result.errors (messages, nested results) or in the warnings on stderr; others may appear too',
-        'fields': 'keys that must exist in the result',
+        'codes': 'exactly the codes of the answer (codes[], every kind E, W, I and S) in short form, a cause appended after < (LIS-W001<SCH-E009), order does not matter; null = not checked',
+        'fields': 'keys that must exist in the payload of the answer (result)',
         'files': "'unchanged', or { added, removed, changed } with paths relative to the test home; <stamp> stands for one path part"
     },
     'homes': {
@@ -63,7 +62,7 @@ const testConfig = {
         'CommandManager': { 'prefix': 'CMD', 'reachedBy': 'command cases with wrong arguments or flags; direct cases with a broken command config' },
         'EnvironmentManager': { 'prefix': 'ENV', 'reachedBy': 'command cases with broken homes; direct cases with a broken app config' },
         'ExecutionManager': { 'prefix': 'CMD', 'reachedBy': 'process cases: the CLI as its own process, with exit code, output streams and home path redaction' },
-        'ErrorManager': { 'prefix': 'ERR', 'reachedBy': 'direct cases with broken code tables and texts' },
+        'CodeManager': { 'prefix': 'COD', 'reachedBy': 'direct cases with broken code tables, origins and texts' },
         'GradingContext': { 'prefix': 'GRA', 'reachedBy': 'grading command cases' },
         'Schemas': { 'prefix': 'SCH', 'reachedBy': 'command cases on fixture schemas that break one rule each' }
     },

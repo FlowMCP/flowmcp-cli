@@ -1,10 +1,10 @@
 import { Schemas } from '../../../src/helpers/Schemas.mjs'
-import { createErrorManager, fromErrors } from './shared.mjs'
+import { createCodeManager, fromErrors } from './shared.mjs'
 
 
 const schemasHelper = () => {
-    const { errorManager } = createErrorManager()
-    const schemas = new Schemas( { errorManager, 'environmentManager': null } )
+    const { codeManager } = createCodeManager()
+    const schemas = new Schemas( { codeManager, 'environmentManager': null } )
     return { schemas }
 }
 

@@ -6,10 +6,10 @@ import { boot } from '../../../src/boot.mjs'
 import { appConfig } from '../../../src/config/app.mjs'
 import { EnvironmentManager } from '../../../src/managers/EnvironmentManager.mjs'
 import { buildHome } from '../homes.mjs'
-import { caught, cli, cliName, createErrorManager, fromCreate, fromErrors } from './shared.mjs'
+import { caught, cli, cliName, createCodeManager, fromCreate, fromErrors } from './shared.mjs'
 
 
-const { errorManager } = createErrorManager()
+const { codeManager } = createCodeManager()
 
 
 const makeHome = ( { config } ) => {
@@ -28,7 +28,7 @@ const makeHome = ( { config } ) => {
 const makeManager = ( { config, app } ) => {
     const { home, cwd } = makeHome( { config } )
     const { status, error, environmentManager } = EnvironmentManager
-        .create( { 'appConfig': app, errorManager, 'system': { cli, cwd, home, 'variables': {} } } )
+        .create( { 'appConfig': app, codeManager, 'system': { cli, cwd, home, 'variables': {} } } )
     return { status, error, environmentManager, home, cwd }
 }
 

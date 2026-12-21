@@ -49,7 +49,7 @@ class Definition {
     static fromTemplate( { loginName, entry, oauthConfig, workflowConfig } ) {
         const supported = oauthConfig[ 'supported' ]
         if( supported.includes( entry[ 'template' ] ) === false ) {
-            return { 'status': false, 'findings': [ { 'code': 'OAU-001', 'values': { 'login': loginName, 'template': entry[ 'template' ], 'supported': supported.join( ', ' ) } } ], 'definition': null }
+            return { 'status': false, 'findings': [ { 'code': 'OAU-E001', 'values': { 'login': loginName, 'template': entry[ 'template' ], 'supported': supported.join( ', ' ) } } ], 'definition': null }
         }
         const template = oauthConfig[ 'templates' ][ entry[ 'template' ] ]
         const { findings, params, sources } = Definition
@@ -81,7 +81,7 @@ class Definition {
 
 
     static #problem( { name, problem } ) {
-        return { 'code': 'WFL-005', 'values': { name, problem } }
+        return { 'code': 'WFL-E005', 'values': { name, problem } }
     }
 
 
@@ -118,7 +118,7 @@ class Definition {
         const { findings: accessFindings } = Definition
             .#accessFindings( { 'tokenAccess': header[ 'tokenAccess' ], name, source, workflowConfig } )
         const typed = [
-            [ header[ 'type' ] === 'benchmark' && header[ 'verification' ] !== true, { 'code': 'WFL-006', 'values': { name } } ],
+            [ header[ 'type' ] === 'benchmark' && header[ 'verification' ] !== true, { 'code': 'WFL-E006', 'values': { name } } ],
             [ header[ 'type' ] === 'login' && source !== 'template', Definition.#problem( { name, 'problem': 'type login comes only from the login templates of the CLI' } ) ]
         ]
             .filter( ( [ broken ] ) => broken === true )
@@ -161,7 +161,7 @@ class Definition {
             .map( ( item ) => Definition.#problem( { name, 'problem': `header.tokenAccess names '${ item }' twice` } ) )
         const writes = tokenAccess
             .filter( ( entry ) => entry[ 'access' ] === 'write' && source !== 'template' )
-            .map( ( entry ) => ( { 'code': 'WFL-009', 'values': { name, 'token': entry[ 'name' ] } } ) )
+            .map( ( entry ) => ( { 'code': 'WFL-E009', 'values': { name, 'token': entry[ 'name' ] } } ) )
         return { 'findings': doubled.concat( writes ) }
     }
 
@@ -216,7 +216,7 @@ class Definition {
         }
         const kind = workflowConfig[ 'kinds' ][ step[ 'kind' ] ]
         if( kind[ 'types' ].includes( header[ 'type' ] ) === false ) {
-            return { 'findings': [ { 'code': 'WFL-008', 'values': { name, 'step': label, 'kind': step[ 'kind' ], 'type': header[ 'type' ] } } ] }
+            return { 'findings': [ { 'code': 'WFL-E008', 'values': { name, 'step': label, 'kind': step[ 'kind' ], 'type': header[ 'type' ] } } ] }
         }
         const allowed = workflowConfig[ 'stepFields' ]
             .concat( Definition.#kindKeys[ step[ 'kind' ] ], [ 'when' ] )
@@ -243,7 +243,7 @@ class Definition {
             .filter( ( [ broken ] ) => broken === true )
             .map( ( [ , finding ] ) => finding )
         const contradiction = header[ 'verification' ] === false && checks !== null && checks.length > 0
-            ? [ { 'code': 'WFL-007', 'values': { name, 'step': label } } ]
+            ? [ { 'code': 'WFL-E007', 'values': { name, 'step': label } } ]
             : []
         const { problems } = Definition
             .#kindProblems( { step, steps, index, header, workflowConfig } )
@@ -388,11 +388,11 @@ class Definition {
         const unknown = Object
             .keys( given )
             .filter( ( key ) => Object.hasOwn( required, key ) === false && Object.hasOwn( optional, key ) === false )
-            .map( ( param ) => ( { 'code': 'OAU-002', 'values': { 'login': loginName, param, 'allowed': Object.keys( required ).concat( Object.keys( optional ) ).join( ', ' ) } } ) )
+            .map( ( param ) => ( { 'code': 'OAU-E002', 'values': { 'login': loginName, param, 'allowed': Object.keys( required ).concat( Object.keys( optional ) ).join( ', ' ) } } ) )
         const missing = Object
             .keys( required )
             .filter( ( key ) => Object.hasOwn( given, key ) === false )
-            .map( ( param ) => ( { 'code': 'OAU-003', 'values': { 'login': loginName, param } } ) )
+            .map( ( param ) => ( { 'code': 'OAU-E003', 'values': { 'login': loginName, param } } ) )
         if( unknown.length > 0 || missing.length > 0 ) { return { 'findings': unknown.concat( missing ), 'params': null, 'sources': null } }
         const specs = Object
             .assign( {}, required, optional )
@@ -409,7 +409,7 @@ class Definition {
         const typeFindings = Object
             .entries( specs )
             .filter( ( [ key, spec ] ) => Object.hasOwn( given, key ) && Definition.#paramFits( { spec, 'value': given[ key ], oauthConfig } ) === false )
-            .map( ( [ param, spec ] ) => ( { 'code': 'OAU-004', 'values': { 'login': loginName, param, 'expected': spec[ 'type' ] === 'enum' ? spec[ 'values' ].join( ' | ' ) : spec[ 'type' ] } } ) )
+            .map( ( [ param, spec ] ) => ( { 'code': 'OAU-E004', 'values': { 'login': loginName, param, 'expected': spec[ 'type' ] === 'enum' ? spec[ 'values' ].join( ' | ' ) : spec[ 'type' ] } } ) )
         if( typeFindings.length > 0 ) { return { 'findings': typeFindings, 'params': null, 'sources': null } }
         const { findings: ruleFindings } = Definition
             .#paramRules( { loginName, params } )
@@ -440,12 +440,12 @@ class Definition {
         const auth = params[ 'clientAuth' ]
         const secret = params[ 'clientSecret' ]
         const rows = [
-            [ [ 'body', 'basic' ].includes( auth ) && secret === null, { 'code': 'OAU-005', 'values': { 'login': loginName, 'rule': `clientAuth ${ auth } needs clientSecret as {{env:NAME}}` } } ],
-            [ auth === 'none' && secret !== null, { 'code': 'OAU-005', 'values': { 'login': loginName, 'rule': 'clientAuth none forbids clientSecret' } } ],
-            [ auth === 'none' && params[ 'pkce' ] === 'none', { 'code': 'OAU-005', 'values': { 'login': loginName, 'rule': 'clientAuth none needs pkce S256' } } ],
-            [ params[ 'redirect' ] !== 'loopback-any-port' && params[ 'port' ] === null, { 'code': 'OAU-005', 'values': { 'login': loginName, 'rule': `redirect ${ params[ 'redirect' ] } needs port` } } ],
-            [ params[ 'redirect' ] === 'https' && params[ 'redirectUrl' ] === null, { 'code': 'OAU-005', 'values': { 'login': loginName, 'rule': 'redirect https needs redirectUrl' } } ],
-            [ params[ 'redirect' ] !== 'https' && params[ 'redirectUrl' ] !== null, { 'code': 'OAU-005', 'values': { 'login': loginName, 'rule': 'redirectUrl only with redirect https' } } ]
+            [ [ 'body', 'basic' ].includes( auth ) && secret === null, { 'code': 'OAU-E005', 'values': { 'login': loginName, 'rule': `clientAuth ${ auth } needs clientSecret as {{env:NAME}}` } } ],
+            [ auth === 'none' && secret !== null, { 'code': 'OAU-E005', 'values': { 'login': loginName, 'rule': 'clientAuth none forbids clientSecret' } } ],
+            [ auth === 'none' && params[ 'pkce' ] === 'none', { 'code': 'OAU-E005', 'values': { 'login': loginName, 'rule': 'clientAuth none needs pkce S256' } } ],
+            [ params[ 'redirect' ] !== 'loopback-any-port' && params[ 'port' ] === null, { 'code': 'OAU-E005', 'values': { 'login': loginName, 'rule': `redirect ${ params[ 'redirect' ] } needs port` } } ],
+            [ params[ 'redirect' ] === 'https' && params[ 'redirectUrl' ] === null, { 'code': 'OAU-E005', 'values': { 'login': loginName, 'rule': 'redirect https needs redirectUrl' } } ],
+            [ params[ 'redirect' ] !== 'https' && params[ 'redirectUrl' ] !== null, { 'code': 'OAU-E005', 'values': { 'login': loginName, 'rule': 'redirectUrl only with redirect https' } } ]
         ]
         const findings = rows
             .filter( ( [ broken ] ) => broken )

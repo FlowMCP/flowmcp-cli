@@ -8,16 +8,15 @@ import { Schemas } from '../helpers/Schemas.mjs'
 class Selection {
     static #parts = [ 'prompts', 'resources', 'skills', 'tools' ]
     static #noSlash = [ 'name', 'namespace' ]
-    static #validatorCode = /^([A-Z]+\d*):\s*(.*)$/s
     #environmentManager
-    #errorManager
+    #codeManager
     #schemas
 
 
-    constructor( { errorManager, environmentManager } ) {
+    constructor( { codeManager, environmentManager } ) {
         this.#environmentManager = environmentManager
-        this.#errorManager = errorManager
-        this.#schemas = new Schemas( { errorManager, environmentManager } )
+        this.#codeManager = codeManager
+        this.#schemas = new Schemas( { codeManager, environmentManager } )
         Object.freeze( this )
     }
 
@@ -25,14 +24,16 @@ class Selection {
     async list() {
         const { status, errors, selections, skipped } = await this
             .#collect()
-        if( status === false ) { return { 'result': { errors, 'messages': [], 'status': false } } }
+        if( status === false ) { return { 'result': { 'codes': errors, 'status': false } } }
         const summaries = selections
             .map( ( item ) => {
                 const { summary } = this
                     .#summaryOf( { item } )
                 return summary
             } )
-        const result = { 'count': summaries.length, 'messages': skipped, 'selections': summaries, 'status': true }
+        const { entry } = this.#codeManager
+            .entry( { 'code': 'SLC-S007', 'values': { 'count': summaries.length } } )
+        const result = { 'codes': skipped.concat( [ entry ] ), 'count': summaries.length, 'selections': summaries, 'status': true }
         return { result }
     }
 
@@ -40,7 +41,7 @@ class Selection {
     async show( { name } ) {
         const { status, errors, selections, skipped } = await this
             .#collect()
-        if( status === false ) { return { 'result': { errors, 'messages': [], 'status': false } } }
+        if( status === false ) { return { 'result': { 'codes': errors, 'status': false } } }
         const match = selections
             .find( ( item ) => {
                 const { namespace, name: own } = item.selection
@@ -48,13 +49,15 @@ class Selection {
                 return ids.includes( name )
             } )
         if( match === undefined ) {
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'SLC-001', 'values': { name } } )
-            return { 'result': { 'errors': [ entry ], 'messages': skipped, 'status': false } }
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'SLC-E001', 'values': { name } } )
+            return { 'result': { 'codes': skipped.concat( [ entry ] ), 'status': false } }
         }
         const { text: file } = this.#environmentManager
             .display( { 'path': match.filePath } )
-        const result = { file, 'messages': skipped, 'selection': match.selection, 'source': match.source, 'status': true }
+        const { entry } = this.#codeManager
+            .entry( { 'code': 'SLC-S008', 'values': { name } } )
+        const result = { 'codes': skipped.concat( [ entry ] ), file, 'selection': match.selection, 'source': match.source, 'status': true }
         return { result }
     }
 
@@ -67,11 +70,11 @@ class Selection {
             .display( { 'path': filePath } )
         const { status, errors, module } = await this.#schemas
             .importFile( { filePath, 'profile': 'schema' } )
-        if( status === false ) { return { 'result': { errors, 'messages': [], 'status': false } } }
+        if( status === false ) { return { 'result': { 'codes': errors, 'status': false } } }
         if( module[ 'selection' ] === undefined || module[ 'selection' ] === null ) {
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'SLC-002', 'values': { file } } )
-            return { 'result': { 'errors': [ entry ], 'messages': [], 'status': false } }
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'SLC-E002', 'values': { file } } )
+            return { 'result': { 'codes': [ entry ], 'status': false } }
         }
         const selection = module[ 'selection' ]
         const { errors: found } = SelectionValidator
@@ -81,14 +84,18 @@ class Selection {
         const slashes = Selection.#noSlash
             .filter( ( field ) => typeof selection[ field ] === 'string' && selection[ field ].includes( '/' ) )
             .map( ( field ) => {
-                const { entry } = this.#errorManager
-                    .entry( { 'code': 'SLC-003', 'values': { field, 'value': selection[ field ] } } )
+                const { entry } = this.#codeManager
+                    .entry( { 'code': 'SLC-E003', 'values': { field, 'value': selection[ field ] } } )
                 return entry
             } )
         const all = fromValidator
             .concat( slashes )
-        if( all.length === 0 ) { return { 'result': { file, 'messages': [], 'status': true } } }
-        return { 'result': { 'errors': all, file, 'messages': [], 'status': false } }
+        if( all.length === 0 ) {
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'SLC-S009', 'values': { file } } )
+            return { 'result': { 'codes': [ entry ], file, 'status': true } }
+        }
+        return { 'result': { 'codes': all, file, 'status': false } }
     }
 
 
@@ -113,23 +120,12 @@ class Selection {
 
     #validatorEntries( { found } ) {
         if( found.length === 0 ) { return { 'entries': [] } }
-        const texts = found
+        const reason = found
             .map( ( problem ) => typeof problem === 'string' ? problem : String( problem[ 'message' ] ) )
-        const uncoded = texts
-            .filter( ( text ) => text.match( Selection.#validatorCode ) === null )
-        const reason = uncoded.length === 0 ? `${ texts.length } problem(s) from the core validator` : uncoded.join( '; ' )
-        const { entry: own } = this.#errorManager
-            .entry( { 'code': 'SLC-004', 'values': { reason } } )
-        const foreign = texts
-            .map( ( text ) => {
-                const match = text.match( Selection.#validatorCode )
-                if( match === null ) { return null }
-                const { entry } = this.#errorManager
-                    .foreignEntry( { 'code': match[ 1 ], 'fix': null, 'text': `${ match[ 1 ] }: ${ match[ 2 ] }` } )
-                return entry
-            } )
-            .filter( ( entry ) => entry !== null )
-        return { 'entries': [ own ].concat( foreign ) }
+            .join( '; ' )
+        const { entry } = this.#codeManager
+            .entry( { 'code': 'SLC-E004', 'values': { reason } } )
+        return { 'entries': [ entry ] }
     }
 }
 

@@ -7,35 +7,39 @@ import { Schemas } from '../helpers/Schemas.mjs'
 
 class Prompt {
     #environmentManager
-    #errorManager
+    #codeManager
     #schemas
 
 
-    constructor( { errorManager, environmentManager } ) {
+    constructor( { codeManager, environmentManager } ) {
         this.#environmentManager = environmentManager
-        this.#errorManager = errorManager
-        this.#schemas = new Schemas( { errorManager, environmentManager } )
+        this.#codeManager = codeManager
+        this.#schemas = new Schemas( { codeManager, environmentManager } )
         Object.freeze( this )
     }
 
 
     async promptList() {
-        const { status, errors, prompts, messages } = await this
+        const { status, errors, prompts, notes } = await this
             .#collect()
         if( status === false ) { return Prompt.#failed( { errors } ) }
-        return { 'result': { messages, 'promptCount': prompts.length, prompts, 'status': true } }
+        const { entry } = this.#codeManager
+            .entry( { 'code': 'PRO-S004', 'values': { 'count': prompts.length } } )
+        return { 'result': { 'codes': notes.concat( [ entry ] ), 'promptCount': prompts.length, prompts, 'status': true } }
     }
 
 
     async promptSearch( { query } ) {
-        const { status, errors, prompts, messages } = await this
+        const { status, errors, prompts, notes } = await this
             .#collect()
         if( status === false ) { return Prompt.#failed( { errors } ) }
         const lower = query
             .toLowerCase()
         const found = prompts
             .filter( ( prompt ) => [ prompt.id, prompt.description ].some( ( text ) => text.toLowerCase().includes( lower ) ) )
-        return { 'result': { messages, 'promptCount': found.length, 'prompts': found, query, 'status': true } }
+        const { entry } = this.#codeManager
+            .entry( { 'code': 'PRO-S005', 'values': { 'count': found.length, query } } )
+        return { 'result': { 'codes': notes.concat( [ entry ] ), 'promptCount': found.length, 'prompts': found, query, 'status': true } }
     }
 
 
@@ -49,7 +53,7 @@ class Prompt {
             const ids = definitions
                 .map( ( item ) => item.id )
             const available = ids.length === 0 ? 'none' : ids.join( ', ' )
-            return this.#fail( { 'code': 'PRO-001', 'values': { 'ref': promptRef, available } } )
+            return this.#fail( { 'code': 'PRO-E001', 'values': { 'ref': promptRef, available } } )
         }
         const { status: s2, errors: e2, selections } = await this.#schemas
             .selections()
@@ -59,11 +63,13 @@ class Prompt {
             .map( ( item ) => item.selection[ 'name' ] )
         const { content, problem } = await this
             .#content( { found } )
-        if( problem !== null ) { return this.#fail( { 'code': 'PRO-002', 'values': { 'ref': promptRef, 'reason': problem } } ) }
+        if( problem !== null ) { return this.#fail( { 'code': 'PRO-E002', 'values': { 'ref': promptRef, 'reason': problem } } ) }
         const { definition } = found
+        const { entry } = this.#codeManager
+            .entry( { 'code': 'PRO-S006', 'values': { 'ref': promptRef } } )
         const result = {
-            content, 'dependsOn': Prompt.#listOf( { 'value': definition[ 'dependsOn' ] } ).values, 'description': Prompt.#textOf( { 'value': definition[ 'description' ] } ).text,
-            'id': found.id, 'messages': [], 'name': definition[ 'name' ], 'references': Prompt.#listOf( { 'value': definition[ 'references' ] } ).values, 'selections': usedIn, 'status': true
+            'codes': [ entry ], content, 'dependsOn': Prompt.#listOf( { 'value': definition[ 'dependsOn' ] } ).values, 'description': Prompt.#textOf( { 'value': definition[ 'description' ] } ).text,
+            'id': found.id, 'name': definition[ 'name' ], 'references': Prompt.#listOf( { 'value': definition[ 'references' ] } ).values, 'selections': usedIn, 'status': true
         }
         return { result }
     }
@@ -72,10 +78,10 @@ class Prompt {
     async #collect() {
         const { status: s1, errors: e1, selections, skipped } = await this.#schemas
             .selections()
-        if( s1 === false ) { return { 'status': false, 'errors': e1, 'prompts': [], 'messages': [] } }
+        if( s1 === false ) { return { 'status': false, 'errors': e1, 'prompts': [], 'notes': [] } }
         const { status: s2, errors: e2, definitions } = await this
             .#definitions()
-        if( s2 === false ) { return { 'status': false, 'errors': e2, 'prompts': [], 'messages': [] } }
+        if( s2 === false ) { return { 'status': false, 'errors': e2, 'prompts': [], 'notes': [] } }
         const refs = selections
             .flatMap( ( item ) => Prompt.#promptsOf( { 'selection': item.selection } ).refs.map( ( ref ) => ( { ref, 'selection': item.selection[ 'name' ] } ) ) )
         const ids = Array
@@ -93,8 +99,8 @@ class Prompt {
             } )
         const warnings = refs
             .filter( ( item ) => definitions.some( ( definition ) => definition.id === item.ref ) === false )
-            .map( ( item ) => this.#errorManager.text( { 'code': 'PRO-003', 'values': { 'ref': item.ref, 'selection': item.selection } } ).text )
-        return { 'status': true, 'errors': [], prompts, 'messages': skipped.concat( warnings ) }
+            .map( ( item ) => this.#codeManager.entry( { 'code': 'PRO-W003', 'values': { 'ref': item.ref, 'selection': item.selection } } ).entry )
+        return { 'status': true, 'errors': [], prompts, 'notes': skipped.concat( warnings ) }
     }
 
 
@@ -124,14 +130,14 @@ class Prompt {
 
 
     #problem( { key, values } ) {
-        const { text } = this.#errorManager
+        const { text } = this.#codeManager
             .message( { key, values } )
         return { 'content': null, 'problem': text }
     }
 
 
     #fail( { code, values } ) {
-        const { entry } = this.#errorManager
+        const { entry } = this.#codeManager
             .entry( { code, values } )
         return Prompt
             .#failed( { 'errors': [ entry ] } )
@@ -139,7 +145,7 @@ class Prompt {
 
 
     static #failed( { errors } ) {
-        return { 'result': { errors, 'messages': [], 'status': false } }
+        return { 'result': { 'codes': errors, 'status': false } }
     }
 
 

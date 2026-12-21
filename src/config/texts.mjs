@@ -1,16 +1,4 @@
 const texts = {
-    'allowlist': {
-        'add': { 'text': 'The CLI never installs. Run this yourself: {command}' },
-        'gate': { 'text': 'Installed in {folder} means allowed. Install with: npm install --prefix {folder} <library>' },
-        'remove': { 'text': 'The CLI never uninstalls. Run this yourself: {command}' }
-    },
-    'cache': {
-        'cleared': { 'text': "Cache cleared for namespace '{namespace}'." },
-        'clearedAll': { 'text': 'All cache cleared.' },
-        'empty': { 'text': 'The cache is empty.' },
-        'skippedNoMeta': { 'text': "Cache entry '{key}' skipped: it has no complete meta block." },
-        'skippedUnreadable': { 'text': "Cache entry '{key}' skipped: {reason}" }
-    },
     'catalog': {
         'heading': { 'text': '# FlowMCP meta catalog ({tools} tools, {groups} tags)' },
         'searchHint': { 'text': '# Search: {cliName} search <query>' },
@@ -37,11 +25,7 @@ const texts = {
         'rebuildHint': { 'text': 'Rebuild the native libraries that do not load: npm rebuild {libraries}' },
         'version': { 'text': '{cli}' }
     },
-    'env': {
-        'summary': { 'text': 'Filled {filled}, Missing {missing}, Unused {unused}' }
-    },
     'grading': {
-        'emitSkipped': { 'text': 'Kept the existing handoff {file} (--on-conflict skip); nothing was written.' },
         'loopDone': { 'text': 'No deterministic defects and no open improvement tips; check the rollup state for remaining grading work.' },
         'loopOpen': { 'text': 'Schemas with deterministic defects need a fix and a new deterministic run; areas with open improvement tips need a new emit round.' },
         'noAbout': { 'text': 'No About resource found in namespace {namespace} (nothing to check).' },
@@ -85,14 +69,6 @@ Run {cliName} --help for all commands.
 `
         }
     },
-    'init': {
-        'already': { 'text': 'Already initialized; nothing changed.' },
-        'done': { 'text': 'Global config written to {file}; .env: {envFile}.' },
-        'next': { 'text': 'Next: add a schema folder to schemaFolders in {file}, e.g. [ { "name": "<source>", "path": "<folder>" } ], then run {cliName} list.' }
-    },
-    'list': {
-        'skipped': { 'text': 'Schema {ref} skipped: {reason}' }
-    },
     'migrate': {
         'done': { 'text': 'Migrated to {version}.' },
         'doneSkills': { 'text': 'Migrated to {version}. main.skills removed; keep skill files in providers/<ns>/skills/*.mjs.' },
@@ -103,20 +79,6 @@ Run {cliName} --help for all commands.
     'prompt': {
         'contentMissing': { 'text': 'the prompt has no contentFile' },
         'contentOutside': { 'text': "contentFile '{file}' lies outside the schema folders" }
-    },
-    'resource': {
-        'confirmHint': { 'text': 'Nothing was changed. Run again with --yes to apply.' },
-        'noFileBased': { 'text': 'No file-based SQLite resources in this schema.' }
-    },
-    'search': {
-        'noMatch': { 'text': 'No matches. Try broader terms or single keywords.' },
-        'tooMany': { 'text': '{count} matches, showing the top {max} by relevance. Refine with {cliName} search "more specific words".' }
-    },
-    'selection': {
-        'skipped': { 'text': 'Selection file skipped: {reason}' }
-    },
-    'workflow': {
-        'watchHint': { 'text': 'Run {runId} started. Follow it with the Monitor tool: {cliName} workflow watch {runId}' }
     }
 }
 

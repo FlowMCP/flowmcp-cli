@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 
-import { errorCodes } from '../../src/config/errorCodes.mjs'
+import { codes as codeConfig } from '../../src/config/codes.mjs'
 import { handlerConfig } from '../../src/config/handlers.mjs'
 import { lastRunFile, tierOf } from '../support/suite.mjs'
 import { testConfig } from './tests.mjs'
@@ -21,10 +21,11 @@ const stateOf = ( { testCase, lastRun } ) => {
 
 
 const wantedOf = ( { testCase } ) => {
-    const codes = testCase.expect.codes === null ? [] : testCase.expect.codes
-    const messages = testCase.expect.messages === undefined ? [] : testCase.expect.messages
-    const wanted = []
-        .concat( codes, messages )
+    const listed = testCase.expect.codes === null ? [] : testCase.expect.codes
+    const proves = Object.hasOwn( testCase, 'proves' ) ? testCase.proves : []
+    const wanted = listed
+        .concat( proves )
+        .flatMap( ( code ) => code.split( '<' ) )
     return { wanted }
 }
 
@@ -42,7 +43,7 @@ const count = ( { list, key } ) => {
 
 const isOwn = ( code ) => {
     return Object
-        .hasOwn( errorCodes, code )
+        .hasOwn( codeConfig.entries, code )
 }
 
 
@@ -84,7 +85,7 @@ const coreCodes = Array
     .filter( ( code ) => isOwn( code ) === false )
     .sort()
 const allCodes = Object
-    .keys( errorCodes )
+    .keys( codeConfig.entries )
 const sharedEntries = Object
     .values( testConfig.shared )
 const prefixes = Object

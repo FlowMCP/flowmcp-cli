@@ -9,14 +9,14 @@ class Validate {
     static #extensions = [ '.js', '.mjs' ]
     static #maxTools = 8
     #environmentManager
-    #errorManager
+    #codeManager
     #schemas
 
 
-    constructor( { errorManager, environmentManager } ) {
+    constructor( { codeManager, environmentManager } ) {
         this.#environmentManager = environmentManager
-        this.#errorManager = errorManager
-        this.#schemas = new Schemas( { errorManager, environmentManager } )
+        this.#codeManager = codeManager
+        this.#schemas = new Schemas( { codeManager, environmentManager } )
         Object.freeze( this )
     }
 
@@ -30,27 +30,29 @@ class Validate {
     schemas() {
         const { status, errors, sources } = this.#schemas
             .sources()
-        if( status === false ) { return { 'result': { errors, 'messages': [], 'status': false } } }
+        if( status === false ) { return { 'result': { 'codes': errors, 'status': false } } }
         const shown = sources
             .map( ( source ) => {
                 const schemas = source.schemas
                     .map( ( schema ) => ( { 'file': schema.file, 'ref': schema.ref } ) )
                 return { 'name': source.name, 'schemaCount': schemas.length, schemas }
             } )
-        return { 'result': { 'messages': [], 'sources': shown, 'status': true } }
+        const { entry } = this.#codeManager
+            .entry( { 'code': 'VLD-S008', 'values': { 'count': shown.length } } )
+        return { 'result': { 'codes': [ entry ], 'sources': shown, 'status': true } }
     }
 
 
     async validate( { schemaPath } ) {
         const { status, errors, kind, files } = this.#environmentManager
             .inputFiles( { 'path': schemaPath, 'extensions': Validate.#extensions, 'recursive': false } )
-        if( status === false ) { return { 'result': { errors, 'messages': [], 'status': false } } }
+        if( status === false ) { return { 'result': { 'codes': errors, 'status': false } } }
         if( kind === 'folder' && files.length === 0 ) {
             const { text: folder } = this.#environmentManager
                 .display( { 'path': schemaPath } )
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'VLD-002', 'values': { folder } } )
-            return { 'result': { 'errors': [ entry ], 'messages': [], 'status': false } }
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'VLD-E002', 'values': { folder } } )
+            return { 'result': { 'codes': [ entry ], 'status': false } }
         }
         const results = await files
             .reduce( ( promise, filePath ) => promise.then( async ( done ) => {
@@ -63,10 +65,12 @@ class Validate {
             .length
         const failed = results.length - passed
         const summary = { failed, passed, results, 'total': results.length }
-        if( failed === 0 ) { return { 'result': Object.assign( summary, { 'messages': [], 'status': true } ) } }
-        const { entry } = this.#errorManager
-            .entry( { 'code': 'VLD-001', 'values': { failed, 'total': results.length } } )
-        return { 'result': Object.assign( summary, { 'errors': [ entry ], 'messages': [], 'status': false } ) }
+        const { entry } = failed === 0
+            ? this.#codeManager.entry( { 'code': 'VLD-S009', 'values': { passed, 'total': results.length } } )
+            : this.#codeManager.entry( { 'code': 'VLD-E001', 'values': { failed, 'total': results.length } } )
+        const fileCodes = results
+            .flatMap( ( report ) => report.codes )
+        return { 'result': Object.assign( summary, { 'codes': fileCodes.concat( [ entry ] ), 'status': failed === 0 } ) }
     }
 
 
@@ -77,7 +81,7 @@ class Validate {
         if( status === false ) {
             const messages = errors
                 .map( ( entry ) => entry.text )
-            return { 'report': { file, messages, 'namespace': file, 'resources': 0, 'skills': 0, 'status': false, 'tools': 0 } }
+            return { 'report': { 'codes': errors, file, messages, 'namespace': file, 'resources': 0, 'skills': 0, 'status': false, 'tools': 0 } }
         }
         const { report } = this
             .#checkMain( { main, file } )
@@ -94,25 +98,27 @@ class Validate {
         const base = { file, namespace, resources, skills, tools }
         const version = main[ 'version' ] === undefined ? '' : String( main[ 'version' ] )
         if( version.startsWith( '4.' ) === false ) {
-            const { text } = this.#errorManager
-                .text( { 'code': 'VLD-003', 'values': { 'version': version.length > 0 ? version : 'missing' } } )
-            return { 'report': Object.assign( base, { 'messages': [ text ], 'status': false } ) }
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'VLD-E003', 'values': { 'version': version.length > 0 ? version : 'missing' } } )
+            return { 'report': Object.assign( base, { 'codes': [ entry ], 'messages': [ entry.text ], 'status': false } ) }
         }
         const { consistency } = this
             .#consistency( { main, tools } )
+        const consistencyTexts = consistency
+            .map( ( entry ) => entry.text )
         try {
             const { enriched } = Validate
                 .#withMeta( { main } )
             const { status, messages, warnings } = MainValidator
                 .validate( { 'main': enriched } )
-            const all = consistency
+            const all = consistencyTexts
                 .concat( Array.isArray( messages ) ? messages : [] )
             const ok = status === true && consistency.length === 0
-            return { 'report': Object.assign( base, { 'messages': all, 'status': ok, 'warnings': Array.isArray( warnings ) ? warnings : [] } ) }
+            return { 'report': Object.assign( base, { 'codes': consistency, 'messages': all, 'status': ok, 'warnings': Array.isArray( warnings ) ? warnings : [] } ) }
         } catch( error ) {
-            const { text } = this.#errorManager
-                .text( { 'code': 'VLD-007', 'values': { file, 'reason': error.message } } )
-            return { 'report': Object.assign( base, { 'messages': consistency.concat( [ text ] ), 'status': false } ) }
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'VLD-E007', 'values': { file, 'reason': error.message } } )
+            return { 'report': Object.assign( base, { 'codes': consistency.concat( [ entry ] ), 'messages': consistencyTexts.concat( [ entry.text ] ), 'status': false } ) }
         }
     }
 
@@ -121,14 +127,14 @@ class Validate {
         const routes = main[ 'routes' ] === undefined || main[ 'routes' ] === null ? 0 : Object.keys( main[ 'routes' ] ).length
         const skills = Array.isArray( main[ 'skills' ] ) ? main[ 'skills' ].length : 0
         const problems = []
-            .concat( routes > 0 ? [ { 'code': 'VLD-004', 'values': {} } ] : [] )
-            .concat( skills > 0 ? [ { 'code': 'VLD-005', 'values': {} } ] : [] )
-            .concat( tools > Validate.#maxTools ? [ { 'code': 'VLD-006', 'values': { 'count': tools, 'max': Validate.#maxTools } } ] : [] )
+            .concat( routes > 0 ? [ { 'code': 'VLD-E004', 'values': {} } ] : [] )
+            .concat( skills > 0 ? [ { 'code': 'VLD-E005', 'values': {} } ] : [] )
+            .concat( tools > Validate.#maxTools ? [ { 'code': 'VLD-E006', 'values': { 'count': tools, 'max': Validate.#maxTools } } ] : [] )
         const consistency = problems
             .map( ( { code, values } ) => {
-                const { text } = this.#errorManager
-                    .text( { code, values } )
-                return text
+                const { entry } = this.#codeManager
+                    .entry( { code, values } )
+                return entry
             } )
         return { consistency }
     }

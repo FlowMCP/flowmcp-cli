@@ -24,7 +24,7 @@ class LoginKinds {
                 'pollMs': workflowConfig[ 'timing' ][ 'pollMs' ]
             } )
         const opened = await listening
-        if( opened.status === false ) { return LoginKinds.#fail( { 'code': 'OAU-006', 'values': { login, 'reason': opened.reason } } ) }
+        if( opened.status === false ) { return LoginKinds.#fail( { 'code': 'OAU-E006', 'values': { login, 'reason': opened.reason } } ) }
         const redirectUri = params[ 'redirect' ] === 'https' ? params[ 'redirectUrl' ] : `http://127.0.0.1:${ opened.port }${ step[ 'route' ] }`
         const { url } = OAuth
             .authorizeUrl( { 'authorizeUrl': params[ 'authorizeUrl' ], clientId, redirectUri, 'scopes': params[ 'scopes' ], state, 'challenge': params[ 'pkce' ] === 'S256' ? challenge : null, 'quirks': params[ 'quirks' ] } )
@@ -37,7 +37,7 @@ class LoginKinds {
         const { finding } = Kinds
             .waitFinding( { waited, 'step': step[ 'id' ], actionId, context } )
         if( finding !== null ) { return LoginKinds.#fail( finding ) }
-        if( received.status === 'error' ) { return LoginKinds.#fail( { 'code': 'OAU-007', 'values': { login, 'error': received.error } } ) }
+        if( received.status === 'error' ) { return LoginKinds.#fail( { 'code': 'OAU-E007', 'values': { login, 'error': received.error } } ) }
         context.slots.set( 'code', received.code )
         context.slots.set( 'verifier', verifier )
         context.slots.set( 'redirectUri', redirectUri )
@@ -61,7 +61,7 @@ class LoginKinds {
             .token( { 'tokenUrl': params[ 'tokenUrl' ], form, 'clientAuth': params[ 'clientAuth' ], clientId, clientSecret, 'timeoutMs': timeout } )
         context.slots.delete( 'code' )
         context.slots.delete( 'verifier' )
-        if( status === false ) { return LoginKinds.#fail( { 'code': 'OAU-008', 'values': { login, reason } } ) }
+        if( status === false ) { return LoginKinds.#fail( { 'code': 'OAU-E008', 'values': { login, reason } } ) }
         context.redactor.add( { 'name': params[ 'provides' ], 'value': token.access } )
         context.redactor.add( { 'name': `${ params[ 'provides' ] }_REFRESH`, 'value': token.refresh } )
         context.slots.set( 'token', token )
@@ -76,8 +76,11 @@ class LoginKinds {
         const { result } = await context
             .callTool( { 'tool': params[ 'probe' ], 'params': {}, 'override': { [ params[ 'provides' ] ]: token.access } } )
         if( result[ 'status' ] !== true ) {
-            const errors = Array.isArray( result[ 'errors' ] ) ? result[ 'errors' ] : []
-            return LoginKinds.#fail( { 'code': 'OAU-009', 'values': { login, 'probe': params[ 'probe' ], 'reason': errors.map( ( entry ) => entry.text ).join( '; ' ) } } )
+            const reason = result[ 'codes' ]
+                .filter( ( entry ) => entry.kind === 'E' )
+                .map( ( entry ) => entry.text )
+                .join( '; ' )
+            return LoginKinds.#fail( { 'code': 'OAU-E009', 'values': { login, 'probe': params[ 'probe' ], reason } } )
         }
         return { 'status': true, 'output': { 'verified': true, 'probe': params[ 'probe' ] } }
     }
@@ -90,7 +93,7 @@ class LoginKinds {
         const { status, findings, errors, store } = context.tokens
             .openStore( { 'create': false } )
         if( status === false ) {
-            const finding = findings.length > 0 ? findings[ 0 ] : { 'code': 'OAU-011', 'values': { login, 'reason': errors[ 0 ].text } }
+            const finding = findings.length > 0 ? findings[ 0 ] : { 'code': 'OAU-E011', 'values': { login, 'reason': errors[ 0 ].text } }
             return LoginKinds.#fail( finding )
         }
         const now = context.now()

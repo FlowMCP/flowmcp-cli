@@ -3,14 +3,14 @@ import { Schemas } from '../helpers/Schemas.mjs'
 
 class Env {
     #environmentManager
-    #errorManager
+    #codeManager
     #schemas
 
 
-    constructor( { errorManager, environmentManager } ) {
+    constructor( { codeManager, environmentManager } ) {
         this.#environmentManager = environmentManager
-        this.#errorManager = errorManager
-        this.#schemas = new Schemas( { errorManager, environmentManager } )
+        this.#codeManager = codeManager
+        this.#schemas = new Schemas( { codeManager, environmentManager } )
         Object.freeze( this )
     }
 
@@ -21,27 +21,31 @@ class Env {
             .replace( /:/g, '-' )
         const { status, errors, source, backup } = this.#environmentManager
             .envBackup( { stamp } )
-        if( status === false ) { return { 'result': { errors, 'messages': [], 'status': false } } }
-        if( source === null ) { return this.#fail( { 'code': 'KEY-001', 'values': {} } ) }
-        return { 'result': { backup, 'messages': [], source, 'status': true } }
+        if( status === false ) { return { 'result': { 'codes': errors, 'status': false } } }
+        if( source === null ) { return this.#fail( { 'code': 'KEY-E001', 'values': {} } ) }
+        const { entry } = this.#codeManager
+            .entry( { 'code': 'KEY-S004', 'values': { backup } } )
+        return { 'result': { backup, 'codes': [ entry ], source, 'status': true } }
     }
 
 
     diff( { file } ) {
         const { status, errors, onlyInBackup, onlyInCurrent, valueDiffKeys } = this.#environmentManager
             .envDiff( { 'path': file } )
-        if( status === false ) { return { 'result': { errors, 'messages': [], 'status': false } } }
-        return { 'result': { 'messages': [], onlyInBackup, onlyInCurrent, 'status': true, valueDiffKeys } }
+        if( status === false ) { return { 'result': { 'codes': errors, 'status': false } } }
+        const { entry } = this.#codeManager
+            .entry( { 'code': 'KEY-S005', 'values': { 'changed': onlyInBackup.length + onlyInCurrent.length + valueDiffKeys.length } } )
+        return { 'result': { 'codes': [ entry ], onlyInBackup, onlyInCurrent, 'status': true, valueDiffKeys } }
     }
 
 
     async doctor( { fixTemplate, schema, strict } ) {
         const { status, errors, required, notes } = await this
             .#required( { schema } )
-        if( status === false ) { return { 'result': { errors, 'messages': [], 'status': false } } }
+        if( status === false ) { return { 'result': { 'codes': errors, 'status': false } } }
         const { status: s2, errors: e2, missing } = this.#environmentManager
             .serverParams( { required } )
-        if( s2 === false ) { return { 'result': { 'errors': e2, 'messages': notes, 'status': false } } }
+        if( s2 === false ) { return { 'result': { 'codes': notes.concat( e2 ), 'status': false } } }
         const { filled: present, empty, sources } = this.#environmentManager
             .envKeyNames()
         const filled = required
@@ -50,29 +54,30 @@ class Env {
             .concat( empty )
             .filter( ( key ) => required.includes( key ) === false )
             .sort()
-        const { text: summary } = this.#errorManager
-            .message( { 'key': 'env.summary', 'values': { 'filled': filled.length, 'missing': missing.length, 'unused': unused.length } } )
         const template = fixTemplate === true ? missing.map( ( key ) => `${ key }=` ).join( '\n' ) : null
-        const result = { filled, 'messages': notes.concat( [ summary ] ), missing, required, sources, 'status': true, template, unused }
-        if( strict === false || missing.length === 0 ) { return { result } }
-        const { entry } = this.#errorManager
-            .entry( { 'code': 'KEY-002', 'values': { 'count': missing.length } } )
-        return { 'result': Object.assign( result, { 'errors': [ entry ], 'status': false } ) }
+        const failed = strict === true && missing.length > 0
+        const { entry } = failed === true
+            ? this.#codeManager.entry( { 'code': 'KEY-E002', 'values': { 'count': missing.length } } )
+            : this.#codeManager.entry( { 'code': 'KEY-S006', 'values': { 'filled': filled.length, 'missing': missing.length, 'unused': unused.length } } )
+        const result = { 'codes': notes.concat( [ entry ] ), filled, missing, required, sources, 'status': failed === false, template, unused }
+        return { result }
     }
 
 
     restore( { file } ) {
         const { status, errors, restored } = this.#environmentManager
             .envRestore( { 'path': file } )
-        if( status === false ) { return { 'result': { errors, 'messages': [], 'status': false } } }
-        return { 'result': { 'messages': [], restored, 'status': true } }
+        if( status === false ) { return { 'result': { 'codes': errors, 'status': false } } }
+        const { entry } = this.#codeManager
+            .entry( { 'code': 'KEY-S007', 'values': { restored } } )
+        return { 'result': { 'codes': [ entry ], restored, 'status': true } }
     }
 
 
     #fail( { code, values } ) {
-        const { entry } = this.#errorManager
+        const { entry } = this.#codeManager
             .entry( { code, values } )
-        return { 'result': { 'errors': [ entry ], 'messages': [], 'status': false } }
+        return { 'result': { 'codes': [ entry ], 'status': false } }
     }
 
 
@@ -82,7 +87,7 @@ class Env {
         if( status === false ) { return { 'status': false, errors, 'required': [], 'notes': [] } }
         const notes = schemas
             .filter( ( item ) => item.loaded === false )
-            .map( ( item ) => item.errors[ 0 ].text )
+            .map( ( item ) => this.#codeManager.wrap( { 'code': 'KEY-W008', 'values': { 'ref': item.ref }, 'cause': item.errors[ 0 ] } ).entry )
         const required = schemas
             .filter( ( item ) => item.loaded === true && ( schema === null || item.main[ 'namespace' ] === schema ) )
             .flatMap( ( item ) => Array.isArray( item.main[ 'requiredServerParams' ] ) ? item.main[ 'requiredServerParams' ] : [] )

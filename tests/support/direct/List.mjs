@@ -20,7 +20,7 @@ const calls = {
         const wanted = 'exact:boolean:true,count:number:false,name:string:true'
         const ok = found === wanted
         const messages = ok ? [] : [ `expected ${ wanted }, found ${ found }` ]
-        return { 'result': { 'status': ok, messages } }
+        return { 'result': { 'status': ok, 'codes': [], 'result': { 'failed': messages } } }
     }
 }
 

@@ -18,7 +18,7 @@ class EnvironmentManager {
     static #tokenColumns = [ 'name', 'login', 'access_token', 'refresh_token', 'token_type', 'scope', 'account', 'expires_at', 'obtained_at' ]
     #cli
     #envPlaceholders
-    #errorManager
+    #codeManager
     #locations
     #paths
     #profiles
@@ -28,10 +28,10 @@ class EnvironmentManager {
     #variables
 
 
-    constructor( { envPlaceholders, errorManager, locations, paths, profiles, requestTimeout, settings, system, variables } ) {
+    constructor( { envPlaceholders, codeManager, locations, paths, profiles, requestTimeout, settings, system, variables } ) {
         this.#envPlaceholders = Object.freeze( envPlaceholders )
         this.#cli = Object.freeze( { 'name': system.cli.name, 'version': system.cli.version } )
-        this.#errorManager = errorManager
+        this.#codeManager = codeManager
         this.#locations = Object.freeze( locations )
         this.#paths = Object.freeze( paths )
         this.#profiles = Object.freeze( profiles )
@@ -43,7 +43,7 @@ class EnvironmentManager {
     }
 
 
-    static create( { appConfig, errorManager, system } ) {
+    static create( { appConfig, codeManager, system } ) {
         const { findings: locationFindings } = EnvironmentManager
             .#checkLocations( { 'locations': appConfig.locations } )
         const { findings: profileFindings } = EnvironmentManager
@@ -52,7 +52,7 @@ class EnvironmentManager {
             .#checkPlaceholders( { 'envPlaceholders': appConfig.envPlaceholders } )
         const shapeFindings = [ locationFindings, profileFindings, placeholderFindings ].flat()
         if( shapeFindings.length > 0 ) {
-            const { error } = errorManager.answer( { 'findings': shapeFindings, 'notes': [] } )
+            const { error } = codeManager.answer( { 'findings': shapeFindings, 'notes': [] } )
             return { 'status': false, error, 'environmentManager': null }
         }
         const { variables } = EnvironmentManager
@@ -67,12 +67,12 @@ class EnvironmentManager {
             .#checkRequestTimeout( { 'spec': appConfig.requestTimeout, settings } )
         const findings = readFindings.concat( typeFindings, timeoutFindings )
         if( findings.length > 0 ) {
-            const { error } = errorManager.answer( { findings, 'notes': [] } )
+            const { error } = codeManager.answer( { findings, 'notes': [] } )
             return { 'status': false, error, 'environmentManager': null }
         }
         const { paths } = EnvironmentManager
             .#resolveAll( { 'locations': appConfig.locations, system, variables, settings } )
-        const environmentManager = new EnvironmentManager( { 'envPlaceholders': appConfig.envPlaceholders, errorManager, 'locations': appConfig.locations, paths, 'profiles': appConfig.profiles, 'requestTimeout': appConfig.requestTimeout, settings, system, variables } )
+        const environmentManager = new EnvironmentManager( { 'envPlaceholders': appConfig.envPlaceholders, codeManager, 'locations': appConfig.locations, paths, 'profiles': appConfig.profiles, 'requestTimeout': appConfig.requestTimeout, settings, system, variables } )
         return { 'status': true, 'error': null, environmentManager }
     }
 
@@ -202,7 +202,7 @@ class EnvironmentManager {
             return { 'status': true, 'errors': [], 'exists': true, folders }
         } catch( error ) {
             const { text: shown } = this.display( { path } )
-            const { entry } = this.#errorManager.entry( { 'code': 'ENV-017', 'values': { profile, 'file': shown, 'reason': error.message } } )
+            const { entry } = this.#codeManager.entry( { 'code': 'ENV-E017', 'values': { profile, 'file': shown, 'reason': error.message } } )
             return { 'status': false, 'errors': [ entry ], 'exists': true, 'folders': [] }
         }
     }
@@ -214,8 +214,8 @@ class EnvironmentManager {
         const { text: shown } = this
             .display( { 'path': target } )
         if( existsSync( target ) === false ) {
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'ENV-025', 'values': { 'file': shown } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'ENV-E025', 'values': { 'file': shown } } )
             return { 'status': false, 'errors': [ entry ], 'kind': null, 'files': [] }
         }
         try {
@@ -226,8 +226,8 @@ class EnvironmentManager {
                 .sort()
             return { 'status': true, 'errors': [], 'kind': 'folder', files }
         } catch( error ) {
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'ENV-026', 'values': { 'file': shown, 'reason': error.message } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'ENV-E026', 'values': { 'file': shown, 'reason': error.message } } )
             return { 'status': false, 'errors': [ entry ], 'kind': null, 'files': [] }
         }
     }
@@ -242,8 +242,8 @@ class EnvironmentManager {
         if( status === false ) {
             const { text: shown } = this
                 .display( { 'path': folder } )
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'ENV-020', 'values': { 'file': shown, reason } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'ENV-E020', 'values': { 'file': shown, reason } } )
             return { 'status': false, 'errors': [ entry ], base, 'installed': [] }
         }
         return { 'status': true, 'errors': [], base, 'installed': names }
@@ -264,7 +264,7 @@ class EnvironmentManager {
             .#walkFiles( { 'root': path, 'pattern': spec.pattern } )
         if( status === false ) {
             const { text: shown } = this.display( { path } )
-            const { entry } = this.#errorManager.entry( { 'code': 'ENV-017', 'values': { profile, 'file': shown, reason } } )
+            const { entry } = this.#codeManager.entry( { 'code': 'ENV-E017', 'values': { profile, 'file': shown, reason } } )
             return { 'status': false, 'errors': [ entry ], 'exists': true, 'files': [] }
         }
         return { 'status': true, 'errors': [], 'exists': true, files }
@@ -273,7 +273,7 @@ class EnvironmentManager {
 
     location( { name, override } ) {
         if( Object.hasOwn( this.#paths, name ) === false ) {
-            this.#errorManager.fail( { 'findings': [ { 'code': 'ENV-005', 'values': { name } } ] } )
+            this.#codeManager.fail( { 'findings': [ { 'code': 'ENV-E005', 'values': { name } } ] } )
         }
         if( override !== null ) { return { 'path': resolve( this.#system.cwd, override ) } }
         return { 'path': this.#paths[ name ] }
@@ -288,7 +288,7 @@ class EnvironmentManager {
             return { 'status': true, 'errors': [], path }
         } catch( error ) {
             const { text: shown } = this.display( { path } )
-            const { entry } = this.#errorManager.entry( { 'code': 'ENV-033', 'values': { 'file': shown, 'reason': error.message } } )
+            const { entry } = this.#codeManager.entry( { 'code': 'ENV-E033', 'values': { 'file': shown, 'reason': error.message } } )
             return { 'status': false, 'errors': [ entry ], 'path': null }
         }
     }
@@ -299,13 +299,13 @@ class EnvironmentManager {
         if( s1 === false ) { return { 'status': false, 'errors': e1, 'content': null } }
         const { text: shown } = this.display( { path } )
         if( existsSync( path ) === false ) {
-            const { entry } = this.#errorManager.entry( { 'code': 'ENV-008', 'values': { 'location': profile, 'file': shown } } )
+            const { entry } = this.#codeManager.entry( { 'code': 'ENV-E008', 'values': { 'location': profile, 'file': shown } } )
             return { 'status': false, 'errors': [ entry ], 'content': null }
         }
         const { status, content, reason } = EnvironmentManager
             .#load( { path, 'format': spec.format } )
         if( status === false ) {
-            const { entry } = this.#errorManager.entry( { 'code': 'ENV-019', 'values': { profile, 'file': shown, reason } } )
+            const { entry } = this.#codeManager.entry( { 'code': 'ENV-E019', 'values': { profile, 'file': shown, reason } } )
             return { 'status': false, 'errors': [ entry ], 'content': null }
         }
         return { 'status': true, 'errors': [], content }
@@ -320,20 +320,20 @@ class EnvironmentManager {
         const { allowed } = this
             .allowed( { 'path': target } )
         if( allowed === false ) {
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'ENV-006', 'values': { 'file': shown } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'ENV-E006', 'values': { 'file': shown } } )
             return { 'status': false, 'errors': [ entry ] }
         }
         if( existsSync( target ) === false ) {
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'ENV-025', 'values': { 'file': shown } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'ENV-E025', 'values': { 'file': shown } } )
             return { 'status': false, 'errors': [ entry ] }
         }
         const { status, reason, backup } = EnvironmentManager
             .#put( { 'path': target, 'format': 'text', content, 'update': true, 'backup': true } )
         if( status === false ) {
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'ENV-029', 'values': { 'file': shown, reason } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'ENV-E029', 'values': { 'file': shown, reason } } )
             return { 'status': false, 'errors': [ entry ], 'backup': null }
         }
         const { text: backupShown } = this
@@ -348,15 +348,15 @@ class EnvironmentManager {
         const { text: shown } = this
             .display( { 'path': target } )
         if( existsSync( target ) === false ) {
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'ENV-025', 'values': { 'file': shown } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'ENV-E025', 'values': { 'file': shown } } )
             return { 'status': false, 'errors': [ entry ], 'content': null, 'path': target }
         }
         const { status, content, reason } = EnvironmentManager
             .#load( { 'path': target, format } )
         if( status === false ) {
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'ENV-026', 'values': { 'file': shown, reason } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'ENV-E026', 'values': { 'file': shown, reason } } )
             return { 'status': false, 'errors': [ entry ], 'content': null, 'path': target }
         }
         return { 'status': true, 'errors': [], content, 'path': target }
@@ -367,7 +367,7 @@ class EnvironmentManager {
         const { status: s1, errors: e1, path, spec } = this.#folderTarget( { profile, folder } )
         if( s1 === false ) { return { 'status': false, 'errors': e1, 'removed': false } }
         if( spec.remove === false ) {
-            const { entry } = this.#errorManager.entry( { 'code': 'ENV-015', 'values': { profile } } )
+            const { entry } = this.#codeManager.entry( { 'code': 'ENV-E015', 'values': { profile } } )
             return { 'status': false, 'errors': [ entry ], 'removed': false }
         }
         if( existsSync( path ) === false ) { return { 'status': true, 'errors': [], 'removed': false } }
@@ -375,7 +375,7 @@ class EnvironmentManager {
             .#erase( { path, 'root': this.#paths[ spec.location ] } )
         if( status === false ) {
             const { text: shown } = this.display( { path } )
-            const { entry } = this.#errorManager.entry( { 'code': 'ENV-016', 'values': { profile, 'file': shown, reason } } )
+            const { entry } = this.#codeManager.entry( { 'code': 'ENV-E016', 'values': { profile, 'file': shown, reason } } )
             return { 'status': false, 'errors': [ entry ], 'removed': false }
         }
         return { 'status': true, 'errors': [], 'removed': true }
@@ -384,8 +384,8 @@ class EnvironmentManager {
 
     resourceTarget( { origin, name, basis } ) {
         if( EnvironmentManager.#resourceOrigins.includes( origin ) === false || EnvironmentManager.#resourceName.test( String( name ) ) === false || EnvironmentManager.#folderName.test( basis ) === false ) {
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'ENV-030', 'values': { 'origin': String( origin ), 'name': String( name ) } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'ENV-E030', 'values': { 'origin': String( origin ), 'name': String( name ) } } )
             return { 'status': false, 'errors': [ entry ], 'path': null, 'exists': false }
         }
         const roots = { 'global': join( this.#system.home, `.${ basis }`, 'resources' ), 'inline': join( this.#system.cwd, 'resources' ), 'project': join( this.#system.cwd, `.${ basis }`, 'resources' ) }
@@ -437,13 +437,13 @@ class EnvironmentManager {
         const { status, conflict, reason } = EnvironmentManager
             .#create( { path, 'data': bytes } )
         if( conflict === true ) {
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'ENV-012', 'values': { 'profile': 'resource', 'file': shown } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'ENV-E012', 'values': { 'profile': 'resource', 'file': shown } } )
             return { 'status': false, 'errors': [ entry ], 'path': null }
         }
         if( status === false ) {
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'ENV-013', 'values': { 'profile': 'resource', 'file': shown, reason } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'ENV-E013', 'values': { 'profile': 'resource', 'file': shown, reason } } )
             return { 'status': false, 'errors': [ entry ], 'path': null }
         }
         return { 'status': true, 'errors': [], path }
@@ -459,8 +459,8 @@ class EnvironmentManager {
         if( invalid.length > 0 ) {
             const errors = invalid
                 .map( ( { index } ) => {
-                    const { entry } = this.#errorManager
-                        .entry( { 'code': 'ENV-021', 'values': { index } } )
+                    const { entry } = this.#codeManager
+                        .entry( { 'code': 'ENV-E021', 'values': { index } } )
                     return entry
                 } )
             return { 'status': false, errors, 'sources': [] }
@@ -473,8 +473,8 @@ class EnvironmentManager {
             const unique = Array
                 .from( new Set( doubled ) )
                 .join( ', ' )
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'ENV-022', 'values': { 'names': unique } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'ENV-E022', 'values': { 'names': unique } } )
             return { 'status': false, 'errors': [ entry ], 'sources': [] }
         }
         const sources = raw
@@ -497,8 +497,8 @@ class EnvironmentManager {
             const available = sources
                 .map( ( entry ) => entry.name )
                 .join( ', ' )
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'ENV-023', 'values': { source, available } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'ENV-E023', 'values': { source, available } } )
             return { 'status': false, 'errors': [ entry ], 'exists': false, 'files': [], 'root': null }
         }
         const root = join( match.path, folder )
@@ -508,8 +508,8 @@ class EnvironmentManager {
         if( status === false ) {
             const { text: shown } = this
                 .display( { 'path': root } )
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'ENV-024', 'values': { 'file': shown, reason } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'ENV-E024', 'values': { 'file': shown, reason } } )
             return { 'status': false, 'errors': [ entry ], 'exists': true, 'files': [], root }
         }
         const names = files
@@ -548,8 +548,8 @@ class EnvironmentManager {
         const { text: shownBase } = this
             .display( { 'path': base } )
         if( EnvironmentManager.#sessionId.test( sessionId ) === false ) {
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'ENV-038', 'values': { 'folder': shownBase, sessionId, 'found': 0 } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'ENV-E038', 'values': { 'folder': shownBase, sessionId, 'found': 0 } } )
             return { 'status': false, 'errors': [ entry ], 'main': null, 'subagents': [] }
         }
         try {
@@ -558,8 +558,8 @@ class EnvironmentManager {
                 .map( ( entry ) => join( base, entry.name, `${ sessionId }.jsonl` ) )
                 .filter( ( path ) => existsSync( path ) )
             if( matches.length !== 1 ) {
-                const { entry } = this.#errorManager
-                    .entry( { 'code': 'ENV-038', 'values': { 'folder': shownBase, sessionId, 'found': matches.length } } )
+                const { entry } = this.#codeManager
+                    .entry( { 'code': 'ENV-E038', 'values': { 'folder': shownBase, sessionId, 'found': matches.length } } )
                 return { 'status': false, 'errors': [ entry ], 'main': null, 'subagents': [] }
             }
             const [ mainPath ] = matches
@@ -575,8 +575,8 @@ class EnvironmentManager {
             const main = { 'file': shownMain, 'text': readFileSync( mainPath, 'utf8' ) }
             return { 'status': true, 'errors': [], main, subagents }
         } catch( error ) {
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'ENV-039', 'values': { 'folder': shownBase, 'reason': error.message } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'ENV-E039', 'values': { 'folder': shownBase, 'reason': error.message } } )
             return { 'status': false, 'errors': [ entry ], 'main': null, 'subagents': [] }
         }
     }
@@ -584,7 +584,7 @@ class EnvironmentManager {
 
     setting( { key } ) {
         if( Object.hasOwn( this.#settings, key ) === false ) {
-            this.#errorManager.fail( { 'findings': [ { 'code': 'ENV-002', 'values': { key } } ] } )
+            this.#codeManager.fail( { 'findings': [ { 'code': 'ENV-E002', 'values': { key } } ] } )
         }
         return { 'value': this.#settings[ key ] }
     }
@@ -597,20 +597,20 @@ class EnvironmentManager {
             .display( { path } )
         const exists = existsSync( path )
         if( create === false && exists === false ) {
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'ENV-035', 'values': { 'file': shown } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'ENV-E035', 'values': { 'file': shown } } )
             return { 'status': false, 'errors': [ entry ], 'store': null, 'file': shown }
         }
         if( create === true && exists === true ) {
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'ENV-036', 'values': { 'file': shown } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'ENV-E036', 'values': { 'file': shown } } )
             return { 'status': false, 'errors': [ entry ], 'store': null, 'file': shown }
         }
         const { status, database, reason } = EnvironmentManager
             .#openStore( { path, key, create } )
         if( status === false ) {
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'ENV-037', 'values': { 'file': shown, reason } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'ENV-E037', 'values': { 'file': shown, reason } } )
             return { 'status': false, 'errors': [ entry ], 'store': null, 'file': shown }
         }
         const { store } = EnvironmentManager
@@ -621,7 +621,7 @@ class EnvironmentManager {
 
     variable( { name } ) {
         if( Object.hasOwn( this.#variables, name ) === false ) {
-            this.#errorManager.fail( { 'findings': [ { 'code': 'ENV-003', 'values': { name } } ] } )
+            this.#codeManager.fail( { 'findings': [ { 'code': 'ENV-E003', 'values': { name } } ] } )
         }
         return { 'value': this.#variables[ name ] }
     }
@@ -632,13 +632,13 @@ class EnvironmentManager {
             .keys( overrides )
             .filter( ( name ) => Object.hasOwn( this.#locations, name ) === false )
         if( unknown.length > 0 ) {
-            this.#errorManager.fail( { 'findings': [ { 'code': 'ENV-005', 'values': { 'name': unknown[ 0 ] } } ] } )
+            this.#codeManager.fail( { 'findings': [ { 'code': 'ENV-E005', 'values': { 'name': unknown[ 0 ] } } ] } )
         }
         const unknownSettings = Object
             .keys( settings )
             .filter( ( key ) => Object.hasOwn( this.#settings, key ) === false )
         if( unknownSettings.length > 0 ) {
-            this.#errorManager.fail( { 'findings': [ { 'code': 'ENV-002', 'values': { 'key': unknownSettings[ 0 ] } } ] } )
+            this.#codeManager.fail( { 'findings': [ { 'code': 'ENV-E002', 'values': { 'key': unknownSettings[ 0 ] } } ] } )
         }
         const nextSettings = Object
             .assign( {}, this.#settings, settings )
@@ -654,7 +654,7 @@ class EnvironmentManager {
         const system = { 'cli': this.#cli, 'cwd': this.#system.cwd, 'home': this.#system.home }
         const { paths } = EnvironmentManager
             .#resolveAll( { locations, system, 'variables': this.#variables, 'settings': nextSettings } )
-        const environmentManager = new EnvironmentManager( { 'envPlaceholders': this.#envPlaceholders, 'errorManager': this.#errorManager, locations, paths, 'profiles': this.#profiles, 'requestTimeout': this.#requestTimeout, 'settings': nextSettings, system, 'variables': this.#variables } )
+        const environmentManager = new EnvironmentManager( { 'envPlaceholders': this.#envPlaceholders, 'codeManager': this.#codeManager, locations, paths, 'profiles': this.#profiles, 'requestTimeout': this.#requestTimeout, 'settings': nextSettings, system, 'variables': this.#variables } )
         return { environmentManager }
     }
 
@@ -666,8 +666,8 @@ class EnvironmentManager {
 
     writeSource( { source, folder, file, content } ) {
         if( EnvironmentManager.#writableSourceFolders.includes( folder ) === false || EnvironmentManager.#sourceFileName.test( file ) === false ) {
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'ENV-027', 'values': { 'file': `${ source }/${ folder }/${ file }` } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'ENV-E027', 'values': { 'file': `${ source }/${ folder }/${ file }` } } )
             return { 'status': false, 'errors': [ entry ], 'path': null }
         }
         const { status: s1, errors: e1, sources } = this
@@ -679,8 +679,8 @@ class EnvironmentManager {
             const available = sources
                 .map( ( entry ) => entry.name )
                 .join( ', ' )
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'ENV-023', 'values': { source, available } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'ENV-E023', 'values': { source, available } } )
             return { 'status': false, 'errors': [ entry ], 'path': null }
         }
         const path = join( match.path, folder, file )
@@ -689,8 +689,8 @@ class EnvironmentManager {
         if( status === false ) {
             const { text: shown } = this
                 .display( { path } )
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'ENV-028', 'values': { 'file': shown, reason } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'ENV-E028', 'values': { 'file': shown, reason } } )
             return { 'status': false, 'errors': [ entry ], 'path': null }
         }
         return { 'status': true, 'errors': [], path }
@@ -705,17 +705,17 @@ class EnvironmentManager {
             .#kindOf( { 'value': content } )
         const fits = spec.format === 'json' ? ( kind === 'object' || kind === 'array' ) : kind === 'string'
         if( fits === false ) {
-            const { entry } = this.#errorManager.entry( { 'code': 'ENV-011', 'values': { profile, 'expected': spec.format, 'found': kind } } )
+            const { entry } = this.#codeManager.entry( { 'code': 'ENV-E011', 'values': { profile, 'expected': spec.format, 'found': kind } } )
             return { 'status': false, 'errors': [ entry ], 'path': null }
         }
         const { status, conflict, reason, action, backup } = EnvironmentManager
             .#put( { path, 'format': spec.format, content, 'update': spec.update, 'backup': spec.backup } )
         if( conflict === true ) {
-            const { entry } = this.#errorManager.entry( { 'code': 'ENV-012', 'values': { profile, 'file': shown } } )
+            const { entry } = this.#codeManager.entry( { 'code': 'ENV-E012', 'values': { profile, 'file': shown } } )
             return { 'status': false, 'errors': [ entry ], 'path': null, 'action': null, 'backup': null }
         }
         if( status === false ) {
-            const { entry } = this.#errorManager.entry( { 'code': 'ENV-013', 'values': { profile, 'file': shown, reason } } )
+            const { entry } = this.#codeManager.entry( { 'code': 'ENV-E013', 'values': { profile, 'file': shown, reason } } )
             return { 'status': false, 'errors': [ entry ], 'path': null, 'action': null, backup }
         }
         return { 'status': true, 'errors': [], path, action, backup }
@@ -772,7 +772,7 @@ class EnvironmentManager {
 
     #folderTarget( { profile, folder } ) {
         if( Object.hasOwn( this.#profiles, profile ) === false ) {
-            this.#errorManager.fail( { 'findings': [ { 'code': 'ENV-009', 'values': { profile } } ] } )
+            this.#codeManager.fail( { 'findings': [ { 'code': 'ENV-E009', 'values': { profile } } ] } )
         }
         const spec = this.#profiles[ profile ]
         const base = this.#paths[ spec.location ]
@@ -785,7 +785,7 @@ class EnvironmentManager {
 
     #target( { profile, file } ) {
         if( Object.hasOwn( this.#profiles, profile ) === false ) {
-            this.#errorManager.fail( { 'findings': [ { 'code': 'ENV-009', 'values': { profile } } ] } )
+            this.#codeManager.fail( { 'findings': [ { 'code': 'ENV-E009', 'values': { profile } } ] } )
         }
         const spec = this.#profiles[ profile ]
         const base = this.#paths[ spec.location ]
@@ -801,7 +801,7 @@ class EnvironmentManager {
 
 
     #rejectFile( { profile, file, spec } ) {
-        const { entry } = this.#errorManager.entry( { 'code': 'ENV-010', 'values': { profile, 'file': String( file ) } } )
+        const { entry } = this.#codeManager.entry( { 'code': 'ENV-E010', 'values': { profile, 'file': String( file ) } } )
         return { 'status': false, 'errors': [ entry ], 'path': null, spec }
     }
 
@@ -815,7 +815,7 @@ class EnvironmentManager {
                 return problem
             } )
             .filter( ( problem ) => problem !== null )
-            .map( ( problem ) => ( { 'code': 'ENV-007', 'values': problem } ) )
+            .map( ( problem ) => ( { 'code': 'ENV-E007', 'values': problem } ) )
         return { findings }
     }
 
@@ -823,7 +823,7 @@ class EnvironmentManager {
     static #checkPlaceholders( { envPlaceholders } ) {
         const valid = Array.isArray( envPlaceholders ) && envPlaceholders.every( ( item ) => typeof item === 'string' && item.length > 0 && item === item.toLowerCase() )
         if( valid ) { return { 'findings': [] } }
-        return { 'findings': [ { 'code': 'ENV-018', 'values': { 'problem': 'must be a list of non-empty lower-case texts' } } ] }
+        return { 'findings': [ { 'code': 'ENV-E018', 'values': { 'problem': 'must be a list of non-empty lower-case texts' } } ] }
     }
 
 
@@ -840,7 +840,7 @@ class EnvironmentManager {
                 return null
             } )
             .filter( ( problem ) => problem !== null )
-            .map( ( problem ) => ( { 'code': 'ENV-014', 'values': problem } ) )
+            .map( ( problem ) => ( { 'code': 'ENV-E014', 'values': problem } ) )
         return { findings }
     }
 
@@ -849,7 +849,7 @@ class EnvironmentManager {
         const value = settings[ spec.setting ]
         if( value === null ) { return { 'findings': [] } }
         if( Number.isInteger( value ) && value > 0 ) { return { 'findings': [] } }
-        return { 'findings': [ { 'code': 'ENV-034', 'values': { 'key': spec.setting, value } } ] }
+        return { 'findings': [ { 'code': 'ENV-E034', 'values': { 'key': spec.setting, value } } ] }
     }
 
 
@@ -874,7 +874,7 @@ class EnvironmentManager {
             .map( ( entry ) => {
                 const { text: file } = EnvironmentManager
                     .#displayStatic( { 'path': paths[ entry.file ], 'home': system.home } )
-                return { 'code': 'ENV-004', 'values': { 'key': entry.key, 'expected': entry.expected, 'found': entry.found, file } }
+                return { 'code': 'ENV-E004', 'values': { 'key': entry.key, 'expected': entry.expected, 'found': entry.found, file } }
             } )
         return { settings, findings }
     }
@@ -1057,7 +1057,7 @@ class EnvironmentManager {
                 if( status === true ) { return { location, 'data': content, 'finding': null } }
                 const { text: file } = EnvironmentManager
                     .#displayStatic( { path, 'home': system.home } )
-                return { location, 'data': null, 'finding': { 'code': 'ENV-001', 'values': { location, file, reason } } }
+                return { location, 'data': null, 'finding': { 'code': 'ENV-E001', 'values': { location, file, reason } } }
             } )
         const filePairs = results
             .map( ( result ) => [ result.location, result.data ] )

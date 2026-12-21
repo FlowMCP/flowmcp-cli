@@ -10,8 +10,8 @@ import { builders } from './homes.mjs'
 const overlayFolder = resolve( import.meta.dirname, '../fixtures/overlays' )
 const caseFolder = resolve( import.meta.dirname, '../config/cases' )
 const directFolder = resolve( import.meta.dirname, 'direct' )
-const keyOrder = [ 'id', 'kind', 'home', 'overlays', 'variables', 'argv', 'fault', 'call', 'expect', 'cost', 'blocked' ]
-const expectOrder = [ 'status', 'codes', 'messages', 'fields', 'files' ]
+const keyOrder = [ 'id', 'kind', 'home', 'overlays', 'variables', 'argv', 'fault', 'call', 'expect', 'proves', 'cost', 'blocked' ]
+const expectOrder = [ 'status', 'codes', 'fields', 'files' ]
 const costOrder = [ 'seconds', 'cpuSeconds', 'network' ]
 const homeKinds = [ 'command', 'fault', 'live', 'process', 'package' ]
 const faultKinds = [ 'fault', 'package' ]
@@ -115,6 +115,7 @@ const kindKeys = () => {
                     [ has( 'home' ) === false || Object.hasOwn( builders, testCase.home ) === false, 'home missing or unknown' ],
                     [ has( 'argv' ) === false, 'argv missing' ],
                     [ has( 'call' ), 'call not allowed' ],
+                    [ has( 'proves' ), 'proves only for kind direct' ],
                     [ Object.hasOwn( testCase.expect, 'files' ) === false, 'expect.files missing' ],
                     [ faultKinds.includes( testCase.kind ) && has( 'fault' ) === false, 'fault missing' ],
                     [ faultKinds.includes( testCase.kind ) === false && has( 'fault' ), 'fault only for kind fault or package' ],
@@ -126,7 +127,8 @@ const kindKeys = () => {
                     [ testCase.kind !== 'direct', `unknown kind ${ testCase.kind }` ],
                     [ has( 'call' ) === false || Object.hasOwn( directCalls, testCase.call ) === false, 'call missing or unknown' ],
                     [ [ 'home', 'overlays', 'variables', 'argv', 'fault' ].some( has ), 'direct has no home, overlays, variables, argv or fault' ],
-                    [ Object.hasOwn( testCase.expect, 'files' ), 'direct has no expect.files' ]
+                    [ Object.hasOwn( testCase.expect, 'files' ), 'direct has no expect.files' ],
+                    [ has( 'proves' ) && ( Array.isArray( testCase.proves ) === false || testCase.proves.length === 0 ), 'proves must be a non-empty list' ]
                 ]
             return rows
                 .filter( ( [ broken ] ) => broken === true )

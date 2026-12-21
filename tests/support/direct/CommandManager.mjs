@@ -3,7 +3,7 @@ import { handlerConfig } from '../../../src/config/handlers.mjs'
 import { moduleClasses } from '../../../src/config/modules.mjs'
 import { CommandManager } from '../../../src/managers/CommandManager.mjs'
 import { ExecutionManager } from '../../../src/managers/ExecutionManager.mjs'
-import { answerWith, chain, cliName, createErrorManager, fromCreate } from './shared.mjs'
+import { answerWith, chain, cliName, createCodeManager, fromCreate } from './shared.mjs'
 
 
 const without = ( { object, key } ) => {
@@ -64,7 +64,8 @@ const answering = ( { answer } ) => {
 
 const readingArg = ( { name } ) => {
     const value = async ( { args } ) => {
-        const result = { 'messages': [], 'status': true, 'value': args[ name ] }
+        const success = { 'code': 'FMC:R-CLI:STA-S001', 'kind': 'S', 'text': 'FMC:R-CLI:STA-S001: stub answered', 'fix': null, 'cause': null }
+        const result = { 'codes': [ success ], 'status': true, 'value': args[ name ] }
         return { result, 'summary': null, 'text': null }
     }
     return { value }
@@ -84,9 +85,9 @@ const brokenModule = ( { message, crashCode } ) => {
 const brokenCommands = ( { change } ) => {
     const config = structuredClone( commandConfig )
     change( { config } )
-    const { errorManager } = createErrorManager()
+    const { codeManager } = createCodeManager()
     const { status, error } = CommandManager
-        .create( { config, errorManager, cliName } )
+        .create( { config, codeManager, cliName } )
     return fromCreate( { status, error } )
 }
 
@@ -94,9 +95,9 @@ const brokenCommands = ( { change } ) => {
 const parsedWith = ( { change, argv } ) => {
     const config = structuredClone( commandConfig )
     change( { config } )
-    const { errorManager } = createErrorManager()
+    const { codeManager } = createCodeManager()
     const { status, error, commandManager } = CommandManager
-        .create( { config, errorManager, cliName } )
+        .create( { config, codeManager, cliName } )
     if( status === false ) { return fromCreate( { status, error } ) }
     const { status: parsed, error: parseError } = commandManager
         .parse( { argv } )
@@ -105,13 +106,13 @@ const parsedWith = ( { change, argv } ) => {
 
 
 const parseBroken = async ( { message, argv } ) => {
-    const { errorManager } = createErrorManager()
+    const { codeManager } = createCodeManager()
     const parse = () => {
         throw new Error( message )
     }
     const commandManager = { parse }
     const { executionManager } = ExecutionManager
-        .create( { commandManager, 'handlerManager': null, errorManager } )
+        .create( { commandManager, 'handlerManager': null, codeManager } )
     const { result } = await executionManager
         .answer( { argv } )
     return { result }
@@ -119,16 +120,16 @@ const parseBroken = async ( { message, argv } ) => {
 
 
 const createOnly = ( { handlers, classes } ) => {
-    const { errorManager } = createErrorManager()
-    const { status, error } = chain( { handlers, classes, errorManager } )
+    const { codeManager } = createCodeManager()
+    const { status, error } = chain( { handlers, classes, codeManager } )
     return fromCreate( { status, error } )
 }
 
 
 const answerBroken = ( { section, key, value, argv } ) => {
     const { handlers } = replaced( { section, key, value } )
-    const { errorManager } = createErrorManager()
-    return answerWith( { handlers, argv, errorManager } )
+    const { codeManager } = createCodeManager()
+    return answerWith( { handlers, argv, codeManager } )
 }
 
 
@@ -218,7 +219,7 @@ const calls = {
         return createOnly( { handlers, 'classes': moduleClasses } )
     },
     'commandManagerHandlerModuleThrowsAtStart': () => {
-        const { value } = brokenModule( { 'message': 'test module broken', 'crashCode': 'HLP-099' } )
+        const { value } = brokenModule( { 'message': 'test module broken', 'crashCode': 'HLP-E099' } )
         const { value: classes } = withEntry( { 'object': moduleClasses, 'key': 'Broken', value } )
         return createOnly( { 'handlers': handlerConfig, classes } )
     },

@@ -8,13 +8,13 @@ class GradingConsume {
     static #personaAreas = [ 'about-namespace', 'namespace-skills' ]
     static #personas = { 'maintainer': 'schema-maintainer--documentation-dx-reviewer', 'neutral': 'neutral' }
     #environmentManager
-    #errorManager
+    #codeManager
     #progress
 
 
-    constructor( { errorManager, environmentManager, progress } ) {
+    constructor( { codeManager, environmentManager, progress } ) {
         this.#environmentManager = environmentManager
-        this.#errorManager = errorManager
+        this.#codeManager = codeManager
         this.#progress = progress
         Object.freeze( this )
     }
@@ -22,15 +22,15 @@ class GradingConsume {
 
     async consumeScores( { target, consumeScores, dryRun, gradingDataDir, gradingExportDir, memberSource } ) {
         const { status: s1, errors: e1, context } = await GradingContext
-            .open( { 'errorManager': this.#errorManager, 'environmentManager': this.#environmentManager, 'progress': this.#progress, 'dataDir': gradingDataDir, 'exportDir': gradingExportDir } )
+            .open( { 'codeManager': this.#codeManager, 'environmentManager': this.#environmentManager, 'progress': this.#progress, 'dataDir': gradingDataDir, 'exportDir': gradingExportDir } )
         if( s1 === false ) { return GradingConsume.#failed( { 'errors': e1 } ) }
         const { status: s2, errors: e2, detected, chain } = await context
             .prepareRun( { target, dryRun, memberSource } )
         if( s2 === false ) { return GradingConsume.#failed( { 'errors': e2 } ) }
         const { status: s3, errors: e3, content: scoresDoc } = this.#environmentManager
             .readPath( { 'path': consumeScores, 'format': 'json' } )
-        if( s3 === false ) { return this.#fail( { 'code': 'GCO-001', 'values': { 'reason': e3[ 0 ].text } } ) }
-        if( scoresDoc === null || Array.isArray( scoresDoc[ 'scores' ] ) === false ) { return this.#fail( { 'code': 'GCO-002', 'values': {} } ) }
+        if( s3 === false ) { return this.#fail( { 'code': 'GCO-E001', 'values': { 'reason': e3[ 0 ].text } } ) }
+        if( scoresDoc === null || Array.isArray( scoresDoc[ 'scores' ] ) === false ) { return this.#fail( { 'code': 'GCO-E002', 'values': {} } ) }
         const scoped = detected.scopeName !== null
         const { folder } = context
             .islandFolder( { 'path': detected.targetDir } )
@@ -40,7 +40,7 @@ class GradingConsume {
         if( s4 === false ) { return GradingConsume.#failed( { 'errors': e4 } ) }
         const verify = GradingConsume
             .#verify( { scoresDoc, 'state': prevState } )
-        if( verify.status === false ) { return this.#fail( { 'code': 'GCO-003', 'values': { 'reason': verify.reason } } ) }
+        if( verify.status === false ) { return this.#fail( { 'code': 'GCO-E003', 'values': { 'reason': verify.reason } } ) }
         const run = { context, detected, chain, dryRun, folder, prevState, scoresDoc, stateFolder, target, verify }
         if( scoped === true ) {
             return this
@@ -53,7 +53,7 @@ class GradingConsume {
 
     async gradingExport( { target, gradingDataDir, gradingExportDir } ) {
         const { status: s1, errors: e1, context } = await GradingContext
-            .open( { 'errorManager': this.#errorManager, 'environmentManager': this.#environmentManager, 'progress': this.#progress, 'dataDir': gradingDataDir, 'exportDir': gradingExportDir } )
+            .open( { 'codeManager': this.#codeManager, 'environmentManager': this.#environmentManager, 'progress': this.#progress, 'dataDir': gradingDataDir, 'exportDir': gradingExportDir } )
         if( s1 === false ) { return GradingConsume.#failed( { 'errors': e1 } ) }
         const detected = await context
             .target( { target } )
@@ -70,7 +70,7 @@ class GradingConsume {
             .run( { 'target': detected.targetDir, exportDir, 'includeSchemas': false } )
         if( run.status !== true ) {
             const reasons = Array.isArray( run.errors ) && run.errors.length > 0 ? run.errors.join( '; ' ) : 'no message'
-            return this.#fail( { 'code': 'GCO-008', 'values': { target, 'reason': reasons } } )
+            return this.#fail( { 'code': 'GCO-E008', 'values': { target, 'reason': reasons } } )
         }
         const shown = ( path ) => {
             const { text } = context
@@ -79,7 +79,9 @@ class GradingConsume {
         }
         const schemaExports = ( Array.isArray( run.schemaExports ) ? run.schemaExports : [] )
             .map( ( item ) => Object.assign( {}, item, { 'exportPath': shown( item.exportPath ) } ) )
-        const result = { 'exportDir': shown( exportDir ), 'flow': run.flow, 'indexExportPath': shown( run.indexExportPath ), 'messages': [], schemaExports, 'status': true }
+        const { entry } = this.#codeManager
+            .entry( { 'code': 'GCO-S010', 'values': { 'folder': shown( exportDir ), 'count': schemaExports.length } } )
+        const result = { 'codes': [ entry ], 'exportDir': shown( exportDir ), 'flow': run.flow, 'indexExportPath': shown( run.indexExportPath ), schemaExports, 'status': true }
         return { result }
     }
 
@@ -87,7 +89,9 @@ class GradingConsume {
     async #consumeFull( { context, detected, chain, dryRun, folder, prevState, scoresDoc, stateFolder, target, verify } ) {
         const verified = verify.verified === true
         const base = {
-            'acceptedAreas': verified ? verify.acceptedAreas : null, 'dependencyChain': chain, 'flow': detected.flow, 'messages': [], 'missingAreas': verified ? verify.missingAreas : null,
+            'acceptedAreas': verified ? verify.acceptedAreas : null,
+            'codes': [ this.#codeManager.entry( { 'code': 'GCO-S011', 'values': { target, 'count': scoresDoc[ 'scores' ].length, 'mode': dryRun === true ? 'dry run' : 'written' } } ).entry ],
+            'dependencyChain': chain, 'flow': detected.flow, 'missingAreas': verified ? verify.missingAreas : null,
             'mode': 'consume-scores', 'scoreCount': scoresDoc[ 'scores' ].length, 'stage': 3, 'status': true, target, 'taskComplete': verified ? verify.complete : null
         }
         if( dryRun === true ) { return { 'result': Object.assign( base, { 'indexPath': null, 'proofPath': null, 'rollupGrade': null, 'rollupStatus': 'not-saved', 'saved': false } ) } }
@@ -123,7 +127,9 @@ class GradingConsume {
 
 
     async #consumeScoped( { context, detected, chain, dryRun, folder, prevState, scoresDoc, stateFolder, target, verify } ) {
-        const base = { 'acceptedAreas': verify.acceptedAreas, 'dependencyChain': chain, 'flow': detected.flow, 'messages': [], 'mode': 'consume-scores', 'scoreCount': scoresDoc[ 'scores' ].length, 'scoped': true, 'stage': 3, 'status': true, target, 'taskComplete': verify.complete }
+        const { entry } = this.#codeManager
+            .entry( { 'code': 'GCO-S011', 'values': { target, 'count': scoresDoc[ 'scores' ].length, 'mode': dryRun === true ? 'dry run' : 'written' } } )
+        const base = { 'acceptedAreas': verify.acceptedAreas, 'codes': [ entry ], 'dependencyChain': chain, 'flow': detected.flow, 'mode': 'consume-scores', 'scoreCount': scoresDoc[ 'scores' ].length, 'scoped': true, 'stage': 3, 'status': true, target, 'taskComplete': verify.complete }
         if( dryRun === true ) { return { 'result': Object.assign( base, { 'saved': false } ) } }
         const schemaName = detected.scopeName
         const { status: s1, errors: e1, written } = await this
@@ -175,7 +181,7 @@ class GradingConsume {
 
 
     #fail( { code, values } ) {
-        const { entry } = this.#errorManager
+        const { entry } = this.#codeManager
             .entry( { code, values } )
         return GradingConsume
             .#failed( { 'errors': [ entry ] } )
@@ -207,7 +213,7 @@ class GradingConsume {
 
 
     #entryError( { code, values, reason } ) {
-        const { entry } = this.#errorManager
+        const { entry } = this.#codeManager
             .entry( { code, 'values': Object.assign( {}, values, { reason } ) } )
         return entry
     }
@@ -229,7 +235,7 @@ class GradingConsume {
                 return { 'area': areaEntry.area, answers, 'folder': `${ folder }/_gradings`, 'personaId': GradingConsume.#personas.neutral, 'schemaHash': null, 'schemaId': namespace }
             } )
         return this
-            .#writeAll( { context, items, 'code': 'GCO-005', 'values': { namespace } } )
+            .#writeAll( { context, items, 'code': 'GCO-E005', 'values': { namespace } } )
     }
 
 
@@ -243,7 +249,7 @@ class GradingConsume {
         if( s1 === false ) { return { 'status': false, 'errors': e1, 'written': 0 } }
         const schemaDir = folders
             .find( ( name ) => name.startsWith( '_' ) === false )
-        if( schemaDir === undefined ) { return { 'status': false, 'errors': [ this.#entryError( { 'code': 'GCO-006', 'values': { folder }, 'reason': 'no island schema folder' } ) ], 'written': 0 } }
+        if( schemaDir === undefined ) { return { 'status': false, 'errors': [ this.#entryError( { 'code': 'GCO-E006', 'values': { folder }, 'reason': 'no island schema folder' } ) ], 'written': 0 } }
         const { status: s2, errors: e2, folders: skillFolders } = context
             .islandFolders( { 'folder': `${ folder }/${ schemaDir }/skills` } )
         if( s2 === false ) { return { 'status': false, 'errors': e2, 'written': 0 } }
@@ -257,7 +263,7 @@ class GradingConsume {
                 return { 'area': areaEntry.area, answers, 'folder': target, 'personaId': GradingConsume.#personas.maintainer, 'schemaHash': null, 'schemaId': schemaDir }
             } )
         return this
-            .#writeAll( { context, items, 'code': 'GCO-006', 'values': { folder } } )
+            .#writeAll( { context, items, 'code': 'GCO-E006', 'values': { folder } } )
     }
 
 
@@ -285,7 +291,7 @@ class GradingConsume {
                     } )
             } )
         return this
-            .#writeAll( { context, items, 'code': 'GCO-004', 'values': { 'schema': schemaName } } )
+            .#writeAll( { context, items, 'code': 'GCO-E004', 'values': { 'schema': schemaName } } )
     }
 
 
@@ -301,7 +307,7 @@ class GradingConsume {
 
 
     static #failed( { errors } ) {
-        return { 'result': { errors, 'messages': [], 'status': false } }
+        return { 'result': { 'codes': errors, 'status': false } }
     }
 
 

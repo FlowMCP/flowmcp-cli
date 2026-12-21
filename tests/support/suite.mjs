@@ -36,8 +36,8 @@ const runSuite = ( { tier } ) => {
                     .forEach( ( testCase ) => {
                         const blocked = testCase.blocked !== undefined
                         test( testCase.id, { 'skip': blocked ? testCase.blocked : false }, async ( context ) => {
-                            const { ok, problems, errorCodes, messageCodes, measured, changes } = await runCase( { testCase } )
-                            outcomes[ testCase.id ] = { handler, ok, problems, errorCodes, messageCodes, measured, changes }
+                            const { ok, problems, answerCodes, messageCodes, proven, measured, changes } = await runCase( { testCase } )
+                            outcomes[ testCase.id ] = { handler, ok, problems, answerCodes, messageCodes, proven, measured, changes }
                             if( ok === false ) { throw new Error( problems.join( '\n' ) ) }
                             context.diagnostic( `${ measured.seconds }s, ${ measured.cpuSeconds } cpu-s` )
                         } )

@@ -6,15 +6,15 @@ class Experimental {
 
     static read( { value, version } ) {
         const sample = `"experimental": { "version": "${ version }", "workflows": { "enabled": true } }`
-        if( value === null ) { return { 'status': false, 'findings': [ { 'code': 'WFL-001', 'values': { sample } } ], 'experimental': null } }
+        if( value === null ) { return { 'status': false, 'findings': [ { 'code': 'WFL-E001', 'values': { sample } } ], 'experimental': null } }
         const problems = Experimental
             .#problems( { value, version } )
         if( problems.length > 0 ) {
             const findings = problems
-                .map( ( problem ) => ( { 'code': 'WFL-002', 'values': { problem } } ) )
+                .map( ( problem ) => ( { 'code': 'WFL-E002', 'values': { problem } } ) )
             return { 'status': false, findings, 'experimental': null }
         }
-        if( value[ 'workflows' ][ 'enabled' ] !== true ) { return { 'status': false, 'findings': [ { 'code': 'WFL-001', 'values': { sample } } ], 'experimental': null } }
+        if( value[ 'workflows' ][ 'enabled' ] !== true ) { return { 'status': false, 'findings': [ { 'code': 'WFL-E001', 'values': { sample } } ], 'experimental': null } }
         const experimental = {
             'version': value[ 'version' ],
             'tokenStore': Object.hasOwn( value, 'tokenStore' ) ? value[ 'tokenStore' ] : null,

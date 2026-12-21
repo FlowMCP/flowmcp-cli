@@ -7,16 +7,16 @@ import { Tokens } from '../workflow/Tokens.mjs'
 
 class List {
     #environmentManager
-    #errorManager
+    #codeManager
     #schemas
     #stored
 
 
-    constructor( { errorManager, environmentManager } ) {
+    constructor( { codeManager, environmentManager } ) {
         this.#environmentManager = environmentManager
-        this.#errorManager = errorManager
+        this.#codeManager = codeManager
         this.#stored = null
-        this.#schemas = new Schemas( { errorManager, environmentManager } )
+        this.#schemas = new Schemas( { codeManager, environmentManager } )
         Object.freeze( this )
     }
 
@@ -24,15 +24,15 @@ class List {
     async list() {
         const { status, errors, schemas } = await this.#schemas
             .loadAll()
-        if( status === false ) { return { 'result': { errors, 'messages': [], 'status': false } } }
+        if( status === false ) { return { 'result': { 'codes': errors, 'status': false } } }
         const loaded = schemas
             .filter( ( schema ) => schema.loaded === true )
         const skipped = schemas
             .filter( ( schema ) => schema.loaded === false )
             .map( ( schema ) => {
-                const { text } = this.#errorManager
-                    .message( { 'key': 'list.skipped', 'values': { 'ref': schema.ref, 'reason': schema.errors[ 0 ].text } } )
-                return text
+                const { entry } = this.#codeManager
+                    .wrap( { 'code': 'LIS-W001', 'values': { 'ref': schema.ref }, 'cause': schema.errors[ 0 ] } )
+                return entry
             } )
         const perSchema = await loaded
             .reduce( ( promise, schema ) => promise.then( async ( done ) => {
@@ -48,9 +48,12 @@ class List {
         const disabledCount = perSchema.tools
             .filter( ( tool ) => tool.disabled === true )
             .length
-        const messages = Array
-            .from( new Set( skipped.concat( perSchema.notes ) ) )
-        const result = { collisionWarnings, disabledCount, messages, 'status': true, 'toolCount': perSchema.tools.length, 'tools': perSchema.tools }
+        const notes = skipped
+            .concat( perSchema.notes )
+            .filter( ( entry, index, all ) => all.findIndex( ( other ) => other.text === entry.text && other.cause === entry.cause ) === index )
+        const { entry: success } = this.#codeManager
+            .entry( { 'code': 'LIS-S003', 'values': { 'count': perSchema.tools.length, disabledCount } } )
+        const result = { 'codes': notes.concat( [ success ] ), collisionWarnings, disabledCount, 'status': true, 'toolCount': perSchema.tools.length, 'tools': perSchema.tools }
         return { result }
     }
 
@@ -75,7 +78,9 @@ class List {
             .#storedNames()
         const missing = ( envRead === true ? absent : required )
             .filter( ( name ) => stored.includes( name ) === false )
-        const envNotes = envRead === true ? [] : envErrors.map( ( entry ) => entry.text )
+        const envNotes = envRead === true
+            ? []
+            : envErrors.map( ( cause ) => this.#codeManager.wrap( { 'code': 'LIS-W002', 'values': { 'ref': schema.ref }, cause } ).entry )
         const { sharedLists, notes: listNotes } = await this
             .#sharedListsOf( { schema } )
         const notes = envNotes
@@ -106,7 +111,7 @@ class List {
             .sharedLists( { 'main': schema.main, 'listsFolder': schema.listsFolder } )
         if( status === true ) { return { sharedLists, 'notes': [] } }
         const notes = errors
-            .map( ( entry ) => entry.text )
+            .map( ( cause ) => this.#codeManager.wrap( { 'code': 'LIS-W002', 'values': { 'ref': schema.ref }, cause } ).entry )
         return { 'sharedLists': null, notes }
     }
 }

@@ -5,14 +5,14 @@ import { Schemas } from '../helpers/Schemas.mjs'
 
 class Resource {
     #environmentManager
-    #errorManager
+    #codeManager
     #schemas
 
 
-    constructor( { errorManager, environmentManager } ) {
+    constructor( { codeManager, environmentManager } ) {
         this.#environmentManager = environmentManager
-        this.#errorManager = errorManager
-        this.#schemas = new Schemas( { errorManager, environmentManager } )
+        this.#codeManager = codeManager
+        this.#schemas = new Schemas( { codeManager, environmentManager } )
         Object.freeze( this )
     }
 
@@ -21,19 +21,21 @@ class Resource {
         const { status: s1, errors: e1, kind, files } = this.#environmentManager
             .inputFiles( { 'path': schemaPath, 'extensions': [ '.js', '.mjs' ], 'recursive': false } )
         if( s1 === false ) { return Resource.#failed( { 'errors': e1 } ) }
-        if( kind !== 'file' ) { return this.#fail( { 'code': 'RSC-001', 'values': { 'file': schemaPath } } ) }
+        if( kind !== 'file' ) { return this.#fail( { 'code': 'RSC-E001', 'values': { 'file': schemaPath } } ) }
         const { status: s2, errors: e2, module } = await this.#schemas
             .importFile( { 'filePath': files[ 0 ], 'profile': 'schema' } )
         if( s2 === false ) { return Resource.#failed( { 'errors': e2 } ) }
-        if( module[ 'main' ] === undefined || module[ 'main' ] === null ) { return this.#fail( { 'code': 'RSC-002', 'values': { 'file': schemaPath } } ) }
+        if( module[ 'main' ] === undefined || module[ 'main' ] === null ) { return this.#fail( { 'code': 'RSC-E002', 'values': { 'file': schemaPath } } ) }
         const resources = module[ 'main' ][ 'resources' ] === undefined ? {} : module[ 'main' ][ 'resources' ]
         const fileBased = Object
             .entries( resources )
             .filter( ( [ , definition ] ) => definition[ 'source' ] === 'sqlite' && definition[ 'mode' ] === 'file-based' )
         if( fileBased.length === 0 ) {
-            const { text } = this.#errorManager
-                .message( { 'key': 'resource.noFileBased', 'values': {} } )
-            return { 'result': { 'created': 0, 'failed': 0, 'messages': [ text ], 'results': [], 'skipped': 0, 'status': true } }
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'RSC-S005', 'values': { 'created': 0, 'planned': 0, 'skipped': 0 } } )
+            const { entry: note } = this.#codeManager
+                .entry( { 'code': 'RSC-I004', 'values': {} } )
+            return { 'result': { 'codes': [ note, entry ], 'created': 0, 'failed': 0, 'results': [], 'skipped': 0, 'status': true } }
         }
         const outcomes = fileBased
             .map( ( [ resourceName, definition ] ) => this.#createOne( { resourceName, definition, basis, autoConfirm } ) )
@@ -45,12 +47,16 @@ class Resource {
         const count = ( action ) => results
             .filter( ( report ) => report.action === action )
             .length
-        const { messages } = this
+        const { notes } = this
             .#hint( { 'show': autoConfirm === false } )
         const failed = count( 'failed' )
-        const result = { 'created': count( 'created' ), failed, messages, 'planned': count( 'planned' ), results, 'skipped': count( 'skipped' ), 'status': failed === 0 }
-        if( failed === 0 ) { return { result } }
-        return { 'result': Object.assign( result, { errors } ) }
+        const { entry: success } = this.#codeManager
+            .entry( { 'code': 'RSC-S005', 'values': { 'created': count( 'created' ), 'planned': count( 'planned' ), 'skipped': count( 'skipped' ) } } )
+        const codes = failed === 0
+            ? notes.concat( [ success ] )
+            : notes.concat( errors )
+        const result = { codes, 'created': count( 'created' ), failed, 'planned': count( 'planned' ), results, 'skipped': count( 'skipped' ), 'status': failed === 0 }
+        return { result }
     }
 
 
@@ -67,8 +73,8 @@ class Resource {
         const { bytes, error: buildError } = Resource
             .#buildInMemory( { statements } )
         if( buildError !== null ) {
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'RSC-003', 'values': { 'resource': resourceName, 'reason': buildError } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'RSC-E003', 'values': { 'resource': resourceName, 'reason': buildError } } )
             return { 'report': { 'action': 'failed', dbPath, 'reason': entry.text, resourceName }, 'error': entry }
         }
         const { status: created, errors: createErrors } = this.#environmentManager
@@ -94,7 +100,7 @@ class Resource {
 
 
     #fail( { code, values } ) {
-        const { entry } = this.#errorManager
+        const { entry } = this.#codeManager
             .entry( { code, values } )
         return Resource
             .#failed( { 'errors': [ entry ] } )
@@ -102,10 +108,10 @@ class Resource {
 
 
     #hint( { show } ) {
-        if( show === false ) { return { 'messages': [] } }
-        const { text } = this.#errorManager
-            .message( { 'key': 'resource.confirmHint', 'values': {} } )
-        return { 'messages': [ text ] }
+        if( show === false ) { return { 'notes': [] } }
+        const { entry } = this.#codeManager
+            .entry( { 'code': 'RSC-I006', 'values': {} } )
+        return { 'notes': [ entry ] }
     }
 
 
@@ -135,7 +141,7 @@ class Resource {
 
 
     static #failed( { errors } ) {
-        return { 'result': { errors, 'messages': [], 'status': false } }
+        return { 'result': { 'codes': errors, 'status': false } }
     }
 }
 

@@ -6,13 +6,13 @@ import { GradingContext } from '../helpers/GradingContext.mjs'
 class GradingEmit {
     static #unitAreas = [ 'schema', 'tool' ]
     #environmentManager
-    #errorManager
+    #codeManager
     #progress
 
 
-    constructor( { errorManager, environmentManager, progress } ) {
+    constructor( { codeManager, environmentManager, progress } ) {
         this.#environmentManager = environmentManager
-        this.#errorManager = errorManager
+        this.#codeManager = codeManager
         this.#progress = progress
         Object.freeze( this )
     }
@@ -20,13 +20,13 @@ class GradingEmit {
 
     async emitPrompts( { target, dryRun, gradingDataDir, gradingExportDir, maxIterations, maxTurns, memberSource, onConflict, phase, quiet, runId, withKeys } ) {
         const { status: s1, errors: e1, context } = await GradingContext
-            .open( { 'errorManager': this.#errorManager, 'environmentManager': this.#environmentManager, 'progress': this.#progress, 'dataDir': gradingDataDir, 'exportDir': gradingExportDir } )
+            .open( { 'codeManager': this.#codeManager, 'environmentManager': this.#environmentManager, 'progress': this.#progress, 'dataDir': gradingDataDir, 'exportDir': gradingExportDir } )
         if( s1 === false ) { return GradingEmit.#failed( { 'errors': e1 } ) }
         const { grading } = context
             .grading()
         const areaSelector = grading.GradingEmit
             .resolveAreaSelector( { 'phase': phase === null ? null : phase.join( ',' ), grading } )
-        if( areaSelector.status === false ) { return this.#fail( { 'code': 'GEM-001', 'values': { 'reason': areaSelector.error } } ) }
+        if( areaSelector.status === false ) { return this.#fail( { 'code': 'GEM-E001', 'values': { 'reason': areaSelector.error } } ) }
         const { status: s2, errors: e2, detected, chain } = await context
             .prepareRun( { target, dryRun, memberSource } )
         if( s2 === false ) { return GradingEmit.#failed( { 'errors': e2 } ) }
@@ -48,16 +48,16 @@ class GradingEmit {
             .display( { 'path': join( dataRoot, files.prompts ) } )
         const { text: statePath } = context
             .display( { 'path': join( dataRoot, files.state ) } )
-        if( dryRun === false && hasPrompts === true && onConflict === 'abort' ) { return this.#fail( { 'code': 'GEM-002', 'values': { 'file': promptsPath } } ) }
-        if( dryRun === false && hasState === true && onConflict === 'abort' ) { return this.#fail( { 'code': 'GRA-017', 'values': { 'file': statePath } } ) }
+        if( dryRun === false && hasPrompts === true && onConflict === 'abort' ) { return this.#fail( { 'code': 'GEM-E002', 'values': { 'file': promptsPath } } ) }
+        if( dryRun === false && hasState === true && onConflict === 'abort' ) { return this.#fail( { 'code': 'GRA-E017', 'values': { 'file': statePath } } ) }
         if( dryRun === false && hasPrompts === true && onConflict === 'skip' ) {
             const { status: read, errors: readErrors, content: existing } = context
                 .readIsland( { 'file': files.prompts } )
             if( read === false ) { return GradingEmit.#failed( { 'errors': readErrors } ) }
             const emitSkill = existing !== null && typeof existing[ 'emitSkill' ] === 'string' ? existing[ 'emitSkill' ] : null
-            const { text } = this.#errorManager
-                .message( { 'key': 'grading.emitSkipped', 'values': { 'file': promptsPath } } )
-            return { 'result': { 'dependencyChain': chain, emitSkill, 'messages': [ text ], 'mode': 'emit-prompts', promptsPath, 'skipped': true, 'stage': 1, statePath, 'status': true } }
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'GEM-S007', 'values': { 'file': promptsPath } } )
+            return { 'result': { 'codes': [ entry ], 'dependencyChain': chain, emitSkill, 'mode': 'emit-prompts', promptsPath, 'skipped': true, 'stage': 1, statePath, 'status': true } }
         }
         const { status: s3, errors: e3, schemas: liveSchemas } = await this
             .#liveSchemas( { context, detected, namespace, scoped } )
@@ -89,7 +89,8 @@ class GradingEmit {
         }
         const result = {
             'areaSelector': selector, 'dependencyChain': chain, 'emitSkill': plan.emitSkill, 'emittedAreaSet': plan.emittedAreaSet, 'flow': detected.flow, 'gatedAreas': plan.gatedAreas, 'maxGrade': detected.maxGrade,
-            'messages': [], 'mode': 'emit-prompts', 'pretestCount': pretests.length, 'promptsPath': null, 'saved': false, 'skipped': false, 'skippedAreas': plan.skippedAreas, 'stage': 1,
+            'codes': [ this.#codeManager.entry( { 'code': 'GEM-S008', 'values': { target, 'mode': dryRun === true ? 'dry run' : 'written' } } ).entry ],
+            'mode': 'emit-prompts', 'pretestCount': pretests.length, 'promptsPath': null, 'saved': false, 'skipped': false, 'skippedAreas': plan.skippedAreas, 'stage': 1,
             'statePath': null, 'status': true, target, 'taskId': plan.taskId, 'tier': detected.tier, useKeys
         }
         if( dryRun === true ) { return { result } }
@@ -104,7 +105,7 @@ class GradingEmit {
 
 
     #fail( { code, values } ) {
-        const { entry } = this.#errorManager
+        const { entry } = this.#codeManager
             .entry( { code, values } )
         return GradingEmit
             .#failed( { 'errors': [ entry ] } )
@@ -123,8 +124,8 @@ class GradingEmit {
         const available = schemas
             .map( ( schema ) => schema.schemaName )
             .join( ', ' )
-        const { entry } = this.#errorManager
-            .entry( { 'code': 'GEM-003', 'values': { 'schema': detected.scopeName, namespace, available } } )
+        const { entry } = this.#codeManager
+            .entry( { 'code': 'GEM-E003', 'values': { 'schema': detected.scopeName, namespace, available } } )
         return { 'status': false, 'errors': [ entry ], 'schemas': [] }
     }
 
@@ -148,8 +149,8 @@ class GradingEmit {
         const resolved = await grading.GradingEmit
             .resolveEmittedAreas( { grading, areas, 'targetDir': detected.targetDir, schemaDirs, pretests, areaSelector, sourceDirs } )
         if( resolved.status === false ) {
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'GEM-004', 'values': { target, 'reason': `${ resolved.error } ${ resolved.fix }` } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'GEM-E004', 'values': { target, 'reason': `${ resolved.error } ${ resolved.fix }` } } )
             return { 'status': false, 'errors': [ entry ], 'plan': null }
         }
         const unitOf = ( area ) => grading.GradingEmit
@@ -160,8 +161,8 @@ class GradingEmit {
         const taskResult = grading.GradingEmit
             .computeGradingTaskId( { grading, 'namespace': scoped === true ? `${ namespace }/${ detected.scopeName }` : namespace, emittedAreaSet } )
         if( taskResult.status === false ) {
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'GEM-005', 'values': { target, 'reason': `${ taskResult.error } ${ taskResult.fix }` } } )
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'GEM-E005', 'values': { target, 'reason': `${ taskResult.error } ${ taskResult.fix }` } } )
             return { 'status': false, 'errors': [ entry ], 'plan': null }
         }
         const taskId = taskResult.taskId
@@ -224,7 +225,7 @@ class GradingEmit {
 
 
     static #failed( { errors } ) {
-        return { 'result': { errors, 'messages': [], 'status': false } }
+        return { 'result': { 'codes': errors, 'status': false } }
     }
 
 

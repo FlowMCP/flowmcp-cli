@@ -22,7 +22,7 @@ const calls = {
             .map( ( detail ) => `${ detail.key }:${ detail.type }` )
         const ok = keys.join( ',' ) === 'exact:boolean'
         const messages = ok ? [] : [ `expected exact:boolean only, found ${ keys.join( ',' ) }` ]
-        return { 'result': { 'status': ok, messages } }
+        return { 'result': { 'status': ok, 'codes': [], 'result': { 'failed': messages } } }
     }
 }
 

@@ -181,15 +181,15 @@ const handlerConfig = {
             return { result, 'summary': null, 'text': null }
         },
         'help': async ( { args: { helpPath }, context: { renderHelp }, modules: { help } } ) => {
-            const { warnings } = await help
-                .healthWarnings()
+            const { result } = await help
+                .help()
             const { text } = renderHelp( { 'path': helpPath } )
-            return { 'result': { 'messages': warnings, 'status': true }, 'summary': null, text }
+            return { result, 'summary': null, text }
         },
         'how-to': async ( { modules: { help } } ) => {
-            const { text } = await help
-                .howToText()
-            return { 'result': { 'messages': [], 'status': true }, 'summary': null, text }
+            const { result, text } = await help
+                .howTo()
+            return { result, 'summary': null, text }
         },
         'init': async ( { flags, modules: { init } } ) => {
             const { result } = await init
@@ -321,10 +321,10 @@ const handlerConfig = {
                 .validateCatalog( { catalogDir } )
             return { result, 'summary': null, 'text': null }
         },
-        'version': async ( { context: { environment } } ) => {
-            const { name, version } = environment
-                .cli()
-            return { 'result': { 'messages': [], name, 'status': true, version }, 'summary': null, 'text': null }
+        'version': async ( { modules: { help } } ) => {
+            const { result } = await help
+                .version()
+            return { result, 'summary': null, 'text': null }
         },
         'workflow cache': async ( { args: { runId, stepId }, modules: { workflow } } ) => {
             const { result } = await workflow
@@ -398,7 +398,7 @@ const handlerConfig = {
             if( Object.hasOwn( args, 'toolName' ) === false ) { return { 'hint': null, 'notes': [] } }
             const { example } = await call
                 .toolExample( { 'toolName': args.toolName } )
-            if( example === null ) { return { 'hint': null, 'notes': [ { 'code': 'CMD-031', 'values': { 'tool': args.toolName } } ] } }
+            if( example === null ) { return { 'hint': null, 'notes': [ { 'code': 'CMD-I031', 'values': { 'tool': args.toolName } } ] } }
             const { description, params, parameters } = example
             const hint = {
                 'example': `${ cliName } call ${ args.toolName } '${ JSON.stringify( params ) }'`,
@@ -406,7 +406,7 @@ const handlerConfig = {
                 parameters,
                 'tool': args.toolName
             }
-            return { hint, 'notes': [ { 'code': 'CMD-030', 'values': { description, 'tool': args.toolName } } ] }
+            return { hint, 'notes': [ { 'code': 'CMD-I030', 'values': { description, 'tool': args.toolName } } ] }
         }
     },
     'requirementChecks': {

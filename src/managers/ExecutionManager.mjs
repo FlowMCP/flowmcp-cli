@@ -1,22 +1,22 @@
-import { ErrorManager } from './ErrorManager.mjs'
+import { CodeManager } from './CodeManager.mjs'
 
 
 class ExecutionManager {
     #commandManager
     #handlerManager
-    #errorManager
+    #codeManager
 
 
-    constructor( { commandManager, handlerManager, errorManager } ) {
+    constructor( { commandManager, handlerManager, codeManager } ) {
         this.#commandManager = commandManager
         this.#handlerManager = handlerManager
-        this.#errorManager = errorManager
+        this.#codeManager = codeManager
         Object.freeze( this )
     }
 
 
-    static create( { commandManager, handlerManager, errorManager } ) {
-        const executionManager = new ExecutionManager( { commandManager, handlerManager, errorManager } )
+    static create( { commandManager, handlerManager, codeManager } ) {
+        const executionManager = new ExecutionManager( { commandManager, handlerManager, codeManager } )
         return { 'status': true, 'error': null, executionManager }
     }
 
@@ -53,7 +53,7 @@ class ExecutionManager {
 
 
     static writeError( { error } ) {
-        const output = ErrorManager
+        const output = CodeManager
             .render( { error } )
         return ExecutionManager
             .writeOutput( { output } )
@@ -102,14 +102,14 @@ class ExecutionManager {
 
     #crashAnswer( { thrown } ) {
         if( Object.hasOwn( thrown, 'answer' ) ) { return { 'error': thrown.answer } }
-        const findings = [ { 'code': 'CMD-099', 'values': { 'reason': thrown.message } } ]
-        return this.#errorManager
+        const findings = [ { 'code': 'CMD-E099', 'values': { 'reason': thrown.message } } ]
+        return this.#codeManager
             .answer( { findings, 'notes': [] } )
     }
 
 
     static #failed( { error } ) {
-        const output = ErrorManager
+        const output = CodeManager
             .render( { error } )
         return { 'status': false, error, output, 'result': error }
     }

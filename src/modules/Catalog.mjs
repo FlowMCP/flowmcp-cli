@@ -6,16 +6,16 @@ import { Tools } from '../helpers/Tools.mjs'
 
 
 class Catalog {
-    static #parts = [ [ 'shared', 'file', 'CAT-003' ], [ 'schemas', 'file', 'CAT-004' ], [ 'agents', 'manifest', 'CAT-005' ] ]
+    static #parts = [ [ 'shared', 'file', 'CAT-E003' ], [ 'schemas', 'file', 'CAT-E004' ], [ 'agents', 'manifest', 'CAT-E005' ] ]
     #environmentManager
-    #errorManager
+    #codeManager
     #schemas
 
 
-    constructor( { errorManager, environmentManager } ) {
+    constructor( { codeManager, environmentManager } ) {
         this.#environmentManager = environmentManager
-        this.#errorManager = errorManager
-        this.#schemas = new Schemas( { errorManager, environmentManager } )
+        this.#codeManager = codeManager
+        this.#schemas = new Schemas( { codeManager, environmentManager } )
         Object.freeze( this )
     }
 
@@ -23,21 +23,23 @@ class Catalog {
     catalogSources() {
         const { status, errors, sources } = this.#environmentManager
             .schemaSources()
-        if( status === false ) { return { 'result': { errors, 'messages': [], 'status': false } } }
+        if( status === false ) { return { 'result': { 'codes': errors, 'status': false } } }
         const shown = sources
             .map( ( source ) => {
                 const { text: path } = this.#environmentManager
                     .display( { 'path': source.path } )
                 return { 'name': source.name, path }
             } )
-        return { 'result': { 'count': shown.length, 'messages': [], 'sources': shown, 'status': true } }
+        const { entry } = this.#codeManager
+            .entry( { 'code': 'CAT-S009', 'values': { 'count': shown.length } } )
+        return { 'result': { 'codes': [ entry ], 'count': shown.length, 'sources': shown, 'status': true } }
     }
 
 
     async generateCatalog() {
         const { status, errors, schemas } = await this.#schemas
             .loadAll()
-        if( status === false ) { return { 'result': { errors, 'messages': [], 'status': false } } }
+        if( status === false ) { return { 'result': { 'codes': errors, 'status': false } } }
         const loaded = schemas
             .filter( ( schema ) => schema.loaded === true )
         const tools = loaded
@@ -51,15 +53,15 @@ class Catalog {
             .reverse()
         const tagsByNamespace = Object
             .fromEntries( tagPairs )
-        const { text: untagged } = this.#errorManager
+        const { text: untagged } = this.#codeManager
             .message( { 'key': 'catalog.untagged', 'values': {} } )
         const { rows } = Catalog
             .#rows( { tools, tagsByNamespace, untagged } )
-        const { text: heading } = this.#errorManager
+        const { text: heading } = this.#codeManager
             .message( { 'key': 'catalog.heading', 'values': { 'tools': tools.length, 'groups': rows.length } } )
-        const { text: hint } = this.#errorManager
+        const { text: hint } = this.#codeManager
             .message( { 'key': 'catalog.searchHint', 'values': {} } )
-        const { text: header } = this.#errorManager
+        const { text: header } = this.#codeManager
             .message( { 'key': 'catalog.tableHeader', 'values': {} } )
         const lines = rows
             .map( ( row ) => `| ${ row.name } | ${ row.toolCount } | ${ row.topNamespaces.join( ', ' ) } |` )
@@ -68,10 +70,12 @@ class Catalog {
             .join( '\n' )
         const { status: written, errors: writeErrors, path } = this.#environmentManager
             .write( { 'profile': 'catalogFile', 'file': null, content } )
-        if( written === false ) { return { 'result': { 'errors': writeErrors, 'messages': [], 'status': false } } }
+        if( written === false ) { return { 'result': { 'codes': writeErrors, 'status': false } } }
         const { text: shownPath } = this.#environmentManager
             .display( { path } )
-        const result = { content, 'groups': rows.length, 'messages': [], 'path': shownPath, 'status': true, 'tokenEstimate': Math.ceil( content.length / 4 ), 'totalTools': tools.length }
+        const { entry } = this.#codeManager
+            .entry( { 'code': 'CAT-S010', 'values': { 'path': shownPath, 'tools': tools.length } } )
+        const result = { 'codes': [ entry ], content, 'groups': rows.length, 'path': shownPath, 'status': true, 'tokenEstimate': Math.ceil( content.length / 4 ), 'totalTools': tools.length }
         return { result }
     }
 
@@ -81,14 +85,14 @@ class Catalog {
         const { status, errors: readErrors, content, path: root } = this.#environmentManager
             .readPath( { 'path': join( catalogDir, 'registry.json' ), 'format': 'json' } )
         if( status === false ) {
-            const { entry } = this.#errorManager
-                .entry( { 'code': 'CAT-001', 'values': { folder, 'reason': readErrors[ 0 ].text } } )
-            return { 'result': { 'errors': [ entry ], 'messages': [], 'status': false } }
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'CAT-E001', 'values': { folder, 'reason': readErrors[ 0 ].text } } )
+            return { 'result': { 'codes': [ entry ], 'status': false } }
         }
         const base = root.slice( 0, root.length - 'registry.json'.length )
         const { problems: fieldProblems } = Catalog
             .#fieldProblems( { content } )
-        const nameProblems = content[ 'name' ] === folder ? [] : [ { 'code': 'CAT-002', 'values': { 'name': String( content[ 'name' ] ), folder } } ]
+        const nameProblems = content[ 'name' ] === folder ? [] : [ { 'code': 'CAT-E002', 'values': { 'name': String( content[ 'name' ] ), folder } } ]
         const fileProblems = Catalog.#parts
             .flatMap( ( [ key, field, code ] ) => {
                 const items = Array.isArray( content[ key ] ) ? content[ key ] : []
@@ -102,30 +106,33 @@ class Catalog {
                     .map( ( item ) => ( { code, 'values': { 'file': String( item[ field ] ) } } ) )
             } )
         const version = typeof content[ 'schemaSpec' ] === 'string' ? content[ 'schemaSpec' ] : ''
-        const versionProblems = catalogConfig.specVersions.includes( version ) ? [] : [ { 'code': 'CAT-007', 'values': { version, 'allowed': catalogConfig.specVersions.join( ', ' ) } } ]
+        const versionProblems = catalogConfig.specVersions.includes( version ) ? [] : [ { 'code': 'CAT-E007', 'values': { version, 'allowed': catalogConfig.specVersions.join( ', ' ) } } ]
         const errors = fieldProblems
             .concat( nameProblems, fileProblems, versionProblems )
             .map( ( { code, values } ) => {
-                const { entry } = this.#errorManager
+                const { entry } = this.#codeManager
                     .entry( { code, values } )
                 return entry
             } )
         const { status: listed, errors: listErrors, orphans } = this
             .#orphans( { base, content } )
-        if( listed === false ) { return { 'result': { 'errors': listErrors, 'messages': [], 'status': false } } }
-        const messages = orphans
+        if( listed === false ) { return { 'result': { 'codes': listErrors, 'status': false } } }
+        const notes = orphans
             .map( ( file ) => {
-                const { text } = this.#errorManager
-                    .text( { 'code': 'CAT-006', 'values': { file } } )
-                return text
+                const { entry } = this.#codeManager
+                    .entry( { 'code': 'CAT-W006', 'values': { file } } )
+                return entry
             } )
         const count = ( key ) => Array.isArray( content[ key ] ) ? content[ key ].length : 0
+        const catalog = typeof content[ 'name' ] === 'string' ? content[ 'name' ] : folder
+        const closing = errors.length > 0
+            ? errors
+            : [ this.#codeManager.entry( { 'code': 'CAT-S011', 'values': { catalog } } ).entry ]
         const result = {
-            'catalog': typeof content[ 'name' ] === 'string' ? content[ 'name' ] : folder,
+            catalog, 'codes': notes.concat( closing ),
             'counts': { 'agents': count( 'agents' ), 'orphans': orphans.length, 'schemas': count( 'schemas' ), 'shared': count( 'shared' ) },
-            messages, 'schemaSpec': version, 'status': errors.length === 0
+            'schemaSpec': version, 'status': errors.length === 0
         }
-        if( errors.length > 0 ) { result[ 'errors' ] = errors }
         return { result }
     }
 
@@ -155,7 +162,7 @@ class Catalog {
     static #fieldProblems( { content } ) {
         const problems = catalogConfig.requiredFields
             .filter( ( [ field, type ] ) => type === 'array' ? Array.isArray( content[ field ] ) === false : typeof content[ field ] !== type )
-            .map( ( [ field, type ] ) => ( { 'code': 'CAT-008', 'values': { field, type } } ) )
+            .map( ( [ field, type ] ) => ( { 'code': 'CAT-E008', 'values': { field, type } } ) )
         return { problems }
     }
 

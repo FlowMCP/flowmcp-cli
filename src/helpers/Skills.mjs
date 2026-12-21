@@ -4,12 +4,12 @@ import { SkillLoader } from 'flowmcp'
 
 
 class Skills {
-    #errorManager
+    #codeManager
     #schemas
 
 
-    constructor( { errorManager, schemas } ) {
-        this.#errorManager = errorManager
+    constructor( { codeManager, schemas } ) {
+        this.#codeManager = codeManager
         this.#schemas = schemas
         Object.freeze( this )
     }
@@ -18,7 +18,7 @@ class Skills {
     async collect() {
         const { status, errors, files } = this.#schemas
             .skillFiles()
-        if( status === false ) { return { 'status': false, errors, 'skills': [], 'messages': [] } }
+        if( status === false ) { return { 'status': false, errors, 'skills': [], 'notes': [] } }
         const groups = files
             .filter( ( file ) => /^[^/_][^/]*\/skills\/[^/_][^/]*\.mjs$/.test( file.file ) )
             .reduce( ( acc, file ) => {
@@ -33,11 +33,11 @@ class Skills {
         const loaded = await Object
             .values( groups )
             .reduce( ( promise, group ) => promise.then( async ( done ) => {
-                const { skills, messages } = await this
+                const { skills, notes } = await this
                     .#loadGroup( { group } )
-                return { 'messages': done.messages.concat( messages ), 'skills': done.skills.concat( skills ) }
-            } ), Promise.resolve( { 'messages': [], 'skills': [] } ) )
-        return { 'status': true, 'errors': [], 'skills': loaded.skills, 'messages': loaded.messages }
+                return { 'notes': done.notes.concat( notes ), 'skills': done.skills.concat( skills ) }
+            } ), Promise.resolve( { 'notes': [], 'skills': [] } ) )
+        return { 'status': true, 'errors': [], 'skills': loaded.skills, 'notes': loaded.notes }
     }
 
 
@@ -54,21 +54,21 @@ class Skills {
             .load( { skillDefinitions, schemaDir } )
         const failed = loadMessages
             .map( ( reason ) => {
-                const { text } = this.#errorManager
-                    .text( { 'code': 'SKC-004', 'values': { 'where': `${ source }/${ namespace }`, 'reason': String( reason ) } } )
-                return { namespace, source, text }
+                const { entry } = this.#codeManager
+                    .entry( { 'code': 'SKC-W004', 'values': { 'where': `${ source }/${ namespace }`, 'reason': String( reason ) } } )
+                return { namespace, source, entry }
             } )
         const entries = Object
             .entries( loaded )
             .map( ( [ fileName, skill ] ) => ( { 'file': `${ namespace }/skills/${ fileName }.mjs`, 'name': fileName, namespace, skill, source } ) )
         const renamed = entries
             .filter( ( entry ) => entry.skill[ 'name' ] !== entry.name )
-            .map( ( entry ) => {
-                const { text } = this.#errorManager
-                    .text( { 'code': 'SKC-005', 'values': { 'file': `${ source }/${ entry.file }`, 'name': String( entry.skill[ 'name' ] ) } } )
-                return { namespace, source, text }
+            .map( ( item ) => {
+                const { entry } = this.#codeManager
+                    .entry( { 'code': 'SKC-W005', 'values': { 'file': `${ source }/${ item.file }`, 'name': String( item.skill[ 'name' ] ) } } )
+                return { namespace, source, entry }
             } )
-        return { 'skills': entries, 'messages': failed.concat( renamed ) }
+        return { 'skills': entries, 'notes': failed.concat( renamed ) }
     }
 }
 
