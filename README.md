@@ -122,7 +122,7 @@ A workflow is a file of steps that runs as its own process, next to the agent an
 | Command | Purpose |
 |---------|---------|
 | `workflow list` | The benchmarks of all schema folders (with their skills) and the configured logins. |
-| `workflow start <ref> [--input '<json>'] [--session <id>] [--foreground]` | Start a run. `<ref>` is `benchmark:[<source>:]<namespace>/<name>` or `login:<name>`. Without `--foreground` the run detaches and the answer names the run id. |
+| `workflow start <ref> [--input '<json>'] [--input-stdin <key>] [--session <id>] [--foreground]` | Start a run. `<ref>` is `benchmark:[<source>:]<namespace>/<name>` or `login:<name>`. `--input-stdin <key>` reads the text piped to the command as the input `<key>`, for inputs too long for the command line (`git diff <from> <to> \| flowmcp workflow start … --input-stdin patch`). Without `--foreground` the run detaches and the answer names the run id. |
 | `workflow rebuild <benchmarkRef>` | Score every stored measurement of a benchmark again with its current version; the old measurements stay. |
 | `workflow watch <runId> [--next]` | Print the progress lines and end at the first line that needs the agent: `ACTION a-NN <kind> <target>`, `DONE <runId>` or `FAILED <runId> <text>`. `--next` stops at the first open action. Meant to run under the Monitor tool of Claude Code. |
 | `workflow status [runId]` | All runs, or one run with its open actions and verification. |

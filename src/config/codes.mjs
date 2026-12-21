@@ -171,6 +171,7 @@ const codes = {
         'ENV-E037': { 'action': 'Check the key named in experimental.tokenStore.keySource', 'detail': " '{file}': {reason}", 'message': 'token store could not be opened' },
         'ENV-E038': { 'action': 'Start the command with --session "$CLAUDE_CODE_SESSION_ID" from the session itself', 'detail': " '{sessionId}' in '{folder}': {found} file(s)", 'message': 'exactly one session file is needed' },
         'ENV-E039': { 'action': 'Check experimental.harnessSessionDirs in the config', 'detail': " '{folder}': {reason}", 'message': 'session folder could not be read' },
+        'ENV-E040': { 'action': 'Pipe the text into the command, for example: git diff <from> <to> | {cliName} workflow start <ref> --input-stdin <key>', 'detail': ': {reason}', 'message': 'standard input could not be read' },
         'ENV-E099': { 'action': null, 'detail': ' {reason}', 'message': 'unexpected failure in the environment manager' },
         'GCO-E001': { 'action': 'Pass the path written by the scoring step', 'detail': ': {reason}', 'message': 'scores file could not be read' },
         'GCO-E002': { 'action': 'Keep the "scores": [] field from the template and run the command again', 'detail': null, 'message': 'scores file must carry a "scores" array' },

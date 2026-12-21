@@ -95,10 +95,12 @@ const bootIn = ( { home, cwd } ) => {
 const cliEntry = join( import.meta.dirname, '..', '..', '..', 'src', 'index.mjs' )
 
 
-const runProcess = ( { home, cwd, argv } ) => {
+const runProcess = ( { home, cwd, argv, input } ) => {
     const env = Object
         .assign( {}, process.env, { 'HOME': home } )
-    const { stdout } = spawnSync( process.execPath, [ cliEntry ].concat( argv ), { cwd, env, 'encoding': 'utf8' } )
+    const options = Object
+        .assign( { cwd, env, 'encoding': 'utf8' }, input === null ? {} : { input } )
+    const { stdout } = spawnSync( process.execPath, [ cliEntry ].concat( argv ), options )
     const result = JSON.parse( stdout )
     observe( { 'entries': result.codes } )
     const payload = result.result === null ? {} : result.result
@@ -761,11 +763,11 @@ const calls = {
         bump( { 'file': 'benchmark.mjs', 'from': "versions: [ { version: '0.1.0'", 'to': "versions: [ { version: '0.2.0', kind: 'minor', change: 'Sample bump.' }, { version: '0.1.0'" } )
         const outputs = join( home, '.flowmcp', 'grading', 'benchmarks', 'sample', 'flow' )
         writeFileSync( join( outputs, '0.1.0', second.measurement.name, 'output.json' ), '{ broken' )
-        const rebuilt = runProcess( { home, cwd, 'argv': [ 'workflow', 'rebuild', 'benchmark:sample/flow' ] } )
-        const rebuiltAgain = runProcess( { home, cwd, 'argv': [ 'workflow', 'rebuild', 'benchmark:sample/flow' ] } )
+        const rebuilt = runProcess( { home, cwd, 'argv': [ 'workflow', 'rebuild', 'benchmark:sample/flow' ], 'input': null } )
+        const rebuiltAgain = runProcess( { home, cwd, 'argv': [ 'workflow', 'rebuild', 'benchmark:sample/flow' ], 'input': null } )
         const keptBefore = JSON.parse( readFileSync( join( outputs, 'series.json' ), 'utf8' ) )
         writeFileSync( join( outputs, '0.2.0', first.measurement.name, 'output.json' ), '[]' )
-        const rebuiltShape = runProcess( { home, cwd, 'argv': [ 'workflow', 'rebuild', 'benchmark:sample/flow' ] } )
+        const rebuiltShape = runProcess( { home, cwd, 'argv': [ 'workflow', 'rebuild', 'benchmark:sample/flow' ], 'input': null } )
         const notBenchmark = await run( [ 'workflow', 'rebuild', 'sample/flow' ] )
         const series = JSON.parse( readFileSync( join( outputs, 'series.json' ), 'utf8' ) )
         const skills = await run( [ 'skill', 'show', 'benchmark:sample/flow' ] )
@@ -808,6 +810,24 @@ const calls = {
             [ codes( brokenSkill ) === 'BEN-E005', `broken benchmark skill: ${ codes( brokenSkill ) }` ],
             [ codes( twice ) === 'BEN-E007', `two schema folders: ${ codes( twice ) }` ],
             [ named.benchmarks.some( ( entry ) => entry.ref === 'benchmark:second:sample/flow' ), `named in list: ${ JSON.stringify( named.benchmarks.map( ( entry ) => entry.ref ) ) }` ]
+        ] } )
+    },
+    'workflowInputStdin': async () => {
+        const { home, cwd, run } = open( { 'overlays': withSession, 'edit': null } )
+        const startWith = ( { given, input } ) => runProcess( { home, cwd, 'argv': [ 'workflow', 'start', 'benchmark:sample/flow', '--input', JSON.stringify( given ), '--input-stdin', 'text', '--session', sessionId, '--foreground' ], input } )
+        const piped = startWith( { 'given': { 'hash': 'abc1234', 'type': 'calibration' }, 'input': 'sample text from stdin' } )
+        const twice = startWith( { 'given': { 'text': 'sample', 'hash': 'abc1234', 'type': 'calibration' }, 'input': 'sample' } )
+        const empty = startWith( { 'given': { 'hash': 'abc1234', 'type': 'calibration' }, 'input': '' } )
+        const notObject = startWith( { 'given': [], 'input': 'sample' } )
+        const unknownKey = runProcess( { home, cwd, 'argv': [ 'workflow', 'start', 'benchmark:sample/flow', '--input', '{"text":"sample","hash":"abc1234","type":"calibration"}', '--input-stdin', 'other', '--session', sessionId ], 'input': 'sample' } )
+        const notPiped = await run( [ 'workflow', 'start', 'benchmark:sample/flow', '--input', '{"hash":"abc1234","type":"calibration"}', '--input-stdin', 'text', '--session', sessionId ] )
+        return verdict( { 'checks': [
+            [ piped.status === true && piped.output.text === 'sample text from stdin', `piped: ${ JSON.stringify( piped.codes ) }` ],
+            [ codes( twice ) === 'WFL-E010' && JSON.stringify( twice.codes ).includes( 'in --input and in --input-stdin' ), `given twice: ${ JSON.stringify( twice.codes ) }` ],
+            [ codes( empty ) === 'WFL-E010' && JSON.stringify( empty.codes ).includes( 'is empty' ), `empty: ${ JSON.stringify( empty.codes ) }` ],
+            [ codes( notObject ) === 'WFL-E010' && JSON.stringify( notObject.codes ).includes( 'must be a JSON object' ), `not an object: ${ JSON.stringify( notObject.codes ) }` ],
+            [ codes( unknownKey ) === 'WFL-E010' && JSON.stringify( unknownKey.codes ).includes( "unknown input 'other'" ), `unknown key: ${ JSON.stringify( unknownKey.codes ) }` ],
+            [ codes( notPiped ) === 'ENV-E040', `not piped: ${ codes( notPiped ) }` ]
         ] } )
     },
     'workflowMeasurementRules': async () => {

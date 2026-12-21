@@ -74,6 +74,7 @@ const commandConfig = {
         'grading-data':   { 'default': null, 'description': 'Island folder for this call (else config, then ~/.flowmcp/grading).', 'short': null, 'type': 'path' },
         'help':           { 'default': false, 'description': 'Show the help of the command.', 'short': 'h', 'type': 'boolean' },
         'input':          { 'default': null, 'description': 'Workflow input as a JSON object.', 'short': null, 'type': 'json' },
+        'input-stdin':    { 'default': null, 'description': 'Read the text piped to the command as the workflow input of this key.', 'short': null, 'type': 'workflowId' },
         'json':           { 'default': false, 'description': 'Print the JSON envelope instead of text.', 'short': null, 'type': 'boolean' },
         'lists-dir':      { 'default': null, 'description': 'Folder with shared lists for a standalone private schema.', 'short': null, 'type': 'path' },
         'max-iterations': { 'default': 1, 'description': 'Grading passes.', 'short': null, 'type': 'gradingPasses' },
@@ -850,7 +851,7 @@ const commandConfig = {
                     'children': {},
                     'constraints': { 'exactlyOne': [], 'required': [] },
                     'description': 'Start a benchmark or a login as its own process and print the run id.',
-                    'flags': [ 'foreground', 'input', 'session' ],
+                    'flags': [ 'foreground', 'input', 'input-stdin', 'session' ],
                     'help': { 'aliases': [], 'deprecated': null, 'hidden': false, 'notes': [ 'workflow' ], 'section': null, 'tier': null },
                     'output': 'json',
                     'requires': [ 'initialized' ]

@@ -17,6 +17,7 @@ const main = async () => {
         'cli': { 'name': cliName, 'version': packageJson.version },
         'cwd': process.cwd(),
         'home': homedir(),
+        'stdin': process.stdin.isTTY === true ? 'terminal' : 'piped',
         'variables': process.env
     }
     ExecutionManager

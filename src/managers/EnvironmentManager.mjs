@@ -37,7 +37,7 @@ class EnvironmentManager {
         this.#profiles = Object.freeze( profiles )
         this.#requestTimeout = Object.freeze( requestTimeout )
         this.#settings = Object.freeze( settings )
-        this.#system = Object.freeze( { 'cwd': system.cwd, 'home': system.home } )
+        this.#system = Object.freeze( { 'cwd': system.cwd, 'home': system.home, 'piped': system.stdin === 'piped' } )
         this.#variables = Object.freeze( variables )
         Object.freeze( this )
     }
@@ -360,6 +360,23 @@ class EnvironmentManager {
             return { 'status': false, 'errors': [ entry ], 'content': null, 'path': target }
         }
         return { 'status': true, 'errors': [], content, 'path': target }
+    }
+
+
+    readStdin() {
+        if( this.#system.piped === false ) {
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'ENV-E040', 'values': { 'reason': 'nothing is piped to the command' } } )
+            return { 'status': false, 'errors': [ entry ], 'text': null }
+        }
+        try {
+            const text = readFileSync( 0, 'utf8' )
+            return { 'status': true, 'errors': [], text }
+        } catch( error ) {
+            const { entry } = this.#codeManager
+                .entry( { 'code': 'ENV-E040', 'values': { 'reason': error.message } } )
+            return { 'status': false, 'errors': [ entry ], 'text': null }
+        }
     }
 
 

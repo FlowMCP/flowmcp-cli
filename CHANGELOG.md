@@ -36,6 +36,8 @@ All notable changes to `flowmcp-cli` are documented here.
 - `workflow rebuild <benchmarkRef>` scores every stored measurement again with the current
   version; `skill show benchmark:<namespace>/<name>[/<skill>]` shows the skills of a benchmark.
 - An expectation field may be `nullable: true`.
+- `workflow start … --input-stdin <key>` reads the text piped to the command as one string input,
+  for inputs longer than the command line allows (`ENV-E040` when nothing can be read).
 - New code classes `WFL`, `TOK`, `OAU`, `RED`, `BEN`.
 - **Success codes.** Every successful command answers with at least one code of kind `S`
   (for example `CAL-S019` for a call, `HLP-S003` for `version`).

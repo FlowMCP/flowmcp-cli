@@ -65,14 +65,17 @@ class Workflow {
     }
 
 
-    async start( { workflowRef, input, session, foreground } ) {
+    async start( { workflowRef, input, inputStdin, session, foreground } ) {
         const { status, failed, experimental, tokens } = this.#setup()
         if( status === false ) { return failed }
         const { status: s2, failed: f2, definition, source } = await this
             .#load( { workflowRef, experimental, tokens, 'sha256': null } )
         if( s2 === false ) { return f2 }
+        const { status: sIn, failed: fIn, given } = this
+            .#givenInput( { input, inputStdin, 'name': definition[ 'header' ][ 'name' ] } )
+        if( sIn === false ) { return fIn }
         const { status: s3, findings: inputFindings, values } = Workflow
-            .#checkInput( { 'spec': definition[ 'input' ], 'given': input === null ? {} : input, 'name': definition[ 'header' ][ 'name' ] } )
+            .#checkInput( { 'spec': definition[ 'input' ], given, 'name': definition[ 'header' ][ 'name' ] } )
         if( s3 === false ) { return this.#fail( { 'findings': inputFindings } ) }
         const { status: s4, failed: f4, verification } = this
             .#verifyStart( { definition, experimental, session, 'verb': 'start', 'reference': workflowRef } )
@@ -575,6 +578,20 @@ class Workflow {
             .#setup()
         return this
             .#load( { 'workflowRef': state[ 'workflow' ][ 'ref' ], experimental, tokens, 'sha256': state[ 'workflow' ][ 'sha256' ] } )
+    }
+
+
+    #givenInput( { input, inputStdin, name } ) {
+        const fromFlag = input === null ? {} : input
+        if( inputStdin === null ) { return { 'status': true, 'failed': null, 'given': fromFlag } }
+        const isObject = fromFlag !== null && typeof fromFlag === 'object' && Array.isArray( fromFlag ) === false
+        if( isObject && Object.hasOwn( fromFlag, inputStdin ) ) { return { 'status': false, 'failed': this.#fail( { 'findings': [ { 'code': 'WFL-E010', 'values': { name, 'problems': `input '${ inputStdin }' is given in --input and in --input-stdin` } } ] } ), 'given': null } }
+        const { status, errors, text } = this.#environmentManager
+            .readStdin()
+        if( status === false ) { return { 'status': false, 'failed': Workflow.#failed( { errors } ), 'given': null } }
+        if( text.length === 0 ) { return { 'status': false, 'failed': this.#fail( { 'findings': [ { 'code': 'WFL-E010', 'values': { name, 'problems': `input '${ inputStdin }' from --input-stdin is empty` } } ] } ), 'given': null } }
+        if( isObject === false ) { return { 'status': true, 'failed': null, 'given': fromFlag } }
+        return { 'status': true, 'failed': null, 'given': Object.assign( {}, fromFlag, { [ inputStdin ]: text } ) }
     }
 
 

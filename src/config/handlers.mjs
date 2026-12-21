@@ -363,7 +363,7 @@ const handlerConfig = {
         },
         'workflow start': async ( { args: { workflowRef }, flags, modules: { workflow } } ) => {
             const { result } = await workflow
-                .start( { workflowRef, 'input': flags[ 'input' ], 'session': flags[ 'session' ], 'foreground': flags[ 'foreground' ] } )
+                .start( { workflowRef, 'input': flags[ 'input' ], 'inputStdin': flags[ 'input-stdin' ], 'session': flags[ 'session' ], 'foreground': flags[ 'foreground' ] } )
             return { result, 'summary': null, 'text': null }
         },
         'workflow status': async ( { args: { optionalRunId }, modules: { workflow } } ) => {
