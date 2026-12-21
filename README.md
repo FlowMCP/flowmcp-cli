@@ -216,11 +216,12 @@ src/
 │   └── texts.mjs        every text that is not the text of a code
 ├── helpers/         helpers without file access
 ├── managers/        CodeManager, EnvironmentManager, CommandManager, HandlerManager, ExecutionManager
-└── modules/         one module per command area
+├── modules/         one module per command area
+└── workflow/        the workflow engine: definitions, step kinds, runs, benchmarks, measurements, tokens, login
 ```
 
 ```
-index.mjs   system = { cli, cwd, home, variables }
+index.mjs   system = { cli, cwd, home, stdin, variables }
  1 CodeManager        codes (checked at start), texts
  2 EnvironmentManager  places, config files, .env
  3 CommandManager      commands, arguments, flags
@@ -231,6 +232,17 @@ index.mjs   system = { cli, cwd, home, variables }
 `src/config/codes.mjs` holds `origin` (`{ project: 'FMC', kind: 'R', id: 'CLI' }`) and `entries`, one per code in short form, each with exactly `action`, `detail` and `message`. The CodeManager checks the tables at start: its own `COD` codes are present (`COD-E000`), the form of every code (`COD-E010`), the three keys (`COD-E011`), the origin (`COD-E012`), a `message` without placeholders (`COD-E013`), `detail` and `action` as text or `null` (`COD-E014`) and every entry of `texts.mjs` (`COD-E015`). A broken table stops the CLI before any command runs.
 
 The CLI name is the key under `bin` in `package.json`. The CLI contains no provider names and no category lists; everything about schemas comes from the schema folders.
+
+### Adding a command
+
+A new command touches the configs first and the code last; every step has a check that fails at start or in the tests when it is missing.
+
+1. `src/config/commands.mjs`: a node in `tree` with its args, flags, constraints, description, help and output; new flags and argument types in `flags`, `args` and `types`.
+2. `src/config/codes.mjs`: the codes of the command, at least one `S` code for success and the `E` codes of every way it can fail, in the class of its module (a number once per class).
+3. `src/config/handlers.mjs`: one handler under the full command name that calls one method of a module and returns `{ result, 'summary': …, 'text': … }`.
+4. `src/modules/<Module>.mjs`: the method, with one object as parameter; it answers `{ status, codes, … }` and reads files only through the EnvironmentManager. A new module is also listed in `src/config/modules.mjs` with its crash code `<CLASS>-E099`.
+5. `tests/config/tests.mjs`: the handler in the list of its module; `tests/config/cases/<Module>.mjs`: at least one case per code of the command. `node tests/config/progress.mjs` shows handlers and codes without a case.
+6. README (this file) and `CHANGELOG.md`.
 
 ## Tests
 
