@@ -732,12 +732,15 @@ const calls = {
         variant( { 'name': 'noexport', 'change': ( { edit } ) => edit( { 'file': 'converter.mjs', 'from': 'export const handlers', 'to': 'export const helpers' } ) } )
         variant( { 'name': 'badindex', 'change': ( { edit } ) => edit( { 'file': 'index.mjs', 'from': "format: 'flowmcp-benchmark'", 'to': "format: 'other'" } ) } )
         variant( { 'name': 'badrules', 'change': ( { edit } ) => edit( { 'file': 'benchmark.mjs', 'from': "mark: 'D'", 'to': "mark: 'X'" } ) } )
+        variant( { 'name': 'nullcounts', 'change': ( { edit } ) => edit( { 'file': 'benchmark.mjs', 'from': "threshold: 0.4, target: 1", 'to': "threshold: null, target: null" } ) } )
+        variant( { 'name': 'observed', 'change': ( { edit } ) => edit( { 'file': 'benchmark.mjs', 'from': "state: 'counts', since: '0.1.0', threshold: 0.4, target: 1", 'to': "state: 'observed', since: '0.1.0', threshold: null, target: null" } ) } )
+        variant( { 'name': 'equal', 'change': ( { edit } ) => edit( { 'file': 'benchmark.mjs', 'from': "threshold: 0.4, target: 1", 'to': "threshold: 1, target: 1" } ) } )
         variant( { 'name': 'rawbad', 'change': ( { edit } ) => edit( { 'file': 'workflow.mjs', 'from': 'part: 1, whole: 2', 'to': 'part: 3, whole: 2' } ) } )
         variant( { 'name': 'convertfails', 'change': ( { edit } ) => edit( { 'file': 'converter.mjs', 'from': 'convert: ( { output, series } ) => (', 'to': "convert: ( { output, series } ) => { throw new Error( 'sample converter failure' ) }, unused: ( { output, series } ) => (" } ) } )
         writeFileSync( join( home, 'fixtures', 'v4.0.0', 'benchmarks', 'stray.mjs' ), 'export const stray = 1\n' )
         const listed = await run( [ 'workflow', 'list' ] )
         const refused = {}
-        await [ 'nopart', 'renamed', 'version', 'noexport', 'badindex', 'badrules' ]
+        await [ 'nopart', 'renamed', 'version', 'noexport', 'badindex', 'badrules', 'nullcounts' ]
             .reduce( async ( previous, name ) => {
                 await previous
                 refused[ name ] = await run( [ 'workflow', 'start', `benchmark:broken/${ name }`, '--input', '{"text":"sample","hash":"abc1234","type":"final"}', '--session', sessionId ] )
@@ -789,6 +792,8 @@ const calls = {
             [ codes( refused.noexport ) === 'BEN-E005', `export: ${ codes( refused.noexport ) }` ],
             [ codes( refused.badindex ) === 'BEN-E008', `index: ${ codes( refused.badindex ) }` ],
             [ codes( refused.badrules ) === 'BEN-E009', `rules: ${ codes( refused.badrules ) }` ],
+            [ codes( refused.nullcounts ) === 'BEN-E009', `counting metric without bounds: ${ codes( refused.nullcounts ) }` ],
+            [ [ 'observed', 'equal' ].every( ( name ) => listed.benchmarks.some( ( entry ) => entry.ref === `benchmark:broken/${ name }` ) ), `observed and equal bounds load: ${ JSON.stringify( listed.benchmarks.map( ( entry ) => entry.ref ) ) }` ],
             [ codes( rawBad ) === 'BEN-E010', `raw output: ${ codes( rawBad ) }` ],
             [ codes( convertFails ) === 'BEN-E012', `converter: ${ codes( convertFails ) }` ],
             [ first.status === true && has( first, 'BEN-S013' ) && first.measurement.inSeries === true, `first: ${ JSON.stringify( first.measurement ) }` ],

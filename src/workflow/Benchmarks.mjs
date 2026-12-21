@@ -278,10 +278,12 @@ class Benchmarks {
                     && Number.isInteger( metric[ 'measureRule' ] ) && Number.isInteger( metric[ 'scoreRule' ] )
                     && spec[ 'metricStates' ].includes( metric[ 'state' ] )
                     && typeof metric[ 'since' ] === 'string' && versionPattern.test( metric[ 'since' ] )
-                    && share( metric[ 'threshold' ] ) && share( metric[ 'target' ] ) && metric[ 'threshold' ] < metric[ 'target' ]
-                return valid === false
+                if( valid === false ) { return true }
+                const open = metric[ 'state' ] === 'observed' && metric[ 'threshold' ] === null && metric[ 'target' ] === null
+                const bounds = open || ( share( metric[ 'threshold' ] ) && share( metric[ 'target' ] ) && metric[ 'threshold' ] <= metric[ 'target' ] )
+                return bounds === false
             } )
-            .map( ( metric ) => `metric ${ isObject( metric ) ? metric[ 'id' ] : '?' } needs ${ spec[ 'metricFields' ].join( ', ' ) } with a known chapter, mark, stage and state, and 0 <= threshold < target <= 1` )
+            .map( ( metric ) => `metric ${ isObject( metric ) ? metric[ 'id' ] : '?' } needs ${ spec[ 'metricFields' ].join( ', ' ) } with a known chapter, mark, stage and state, and 0 <= threshold <= target <= 1 (both null only when observed)` )
         const versionProblems = rules[ 'versions' ]
             .filter( ( entry ) => exact( entry, spec[ 'versionFields' ] ) === false || typeof entry[ 'version' ] !== 'string' || versionPattern.test( entry[ 'version' ] ) === false || spec[ 'versionKinds' ].includes( entry[ 'kind' ] ) === false )
             .map( () => `versions entries need ${ spec[ 'versionFields' ].join( ', ' ) } with kind ${ spec[ 'versionKinds' ].join( ', ' ) }` )
