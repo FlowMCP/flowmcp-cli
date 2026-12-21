@@ -209,14 +209,15 @@ class GradingDeterministic {
             .useKeys( { withKeys } )
         const { report: validate } = this.#validate
             .checkSchema( { 'main': schema.main, 'file': basename( schema.sourcePath ) } )
-        const { status: s3, errors: e3, serverParams } = await context
+        const { status: s3, errors: e3, serverParams, redactor } = await context
             .serverParams( { 'main': schema.main, useKeys } )
         if( s3 === false ) { return GradingDeterministic.#failed( { 'errors': e3 } ) }
         context
             .report( { quiet, 'text': `${ target }: structural validate + data pretest${ force === true ? ' (--force re-fetch)' : '' }...` } )
-        const { status: s4, errors: e4, pretest: pretestRaw } = await context
+        const { status: s4, errors: e4, pretest: pretestFetched } = await context
             .pretest( { namespace, schema, serverParams, dryRun, force, throttleMs } )
         if( s4 === false ) { return GradingDeterministic.#failed( { 'errors': e4 } ) }
+        const pretestRaw = redactor === null ? pretestFetched : redactor.value( { 'value': pretestFetched } ).value
         const { pretest } = GradingDeterministic
             .#scope( { pretestRaw, toolFilter } )
         const notes = loadNotes

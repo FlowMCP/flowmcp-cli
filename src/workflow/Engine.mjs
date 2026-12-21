@@ -21,9 +21,11 @@ class Engine {
     #sleep
     #deadline
     #heartbeat
+    #finish
 
 
-    constructor( { environmentManager, codeManager, definition, store, redactor, tokens, state, frozen, now, sleep } ) {
+    constructor( { environmentManager, codeManager, definition, store, redactor, tokens, state, frozen, finish, now, sleep } ) {
+        this.#finish = finish
         this.#environmentManager = environmentManager
         this.#codeManager = codeManager
         this.#definition = definition
@@ -40,8 +42,8 @@ class Engine {
     }
 
 
-    static create( { environmentManager, codeManager, definition, store, redactor, tokens, state, frozen, now, sleep } ) {
-        const engine = new Engine( { environmentManager, codeManager, definition, store, redactor, tokens, state, frozen, now, sleep } )
+    static create( { environmentManager, codeManager, definition, store, redactor, tokens, state, frozen, finish, now, sleep } ) {
+        const engine = new Engine( { environmentManager, codeManager, definition, store, redactor, tokens, state, frozen, finish, now, sleep } )
         return { engine }
     }
 
@@ -66,7 +68,7 @@ class Engine {
             }, Promise.resolve( { 'stopped': false, 'finding': null } ) )
         clearInterval( this.#heartbeat )
         if( outcome.stopped === true ) { return this.#finishFailed( { 'finding': outcome.finding } ) }
-        return this.#finishDone( { cache } )
+        return await this.#finishDone( { cache } )
     }
 
 
@@ -256,7 +258,7 @@ class Engine {
     }
 
 
-    #finishDone( { cache } ) {
+    async #finishDone( { cache } ) {
         const verification = this.#state[ 'verification' ]
         if( verification[ 'required' ] === true ) {
             const { passed, reasons } = this
@@ -272,11 +274,26 @@ class Engine {
             'verification': verification[ 'required' ] === true ? { 'valid': verification[ 'valid' ], 'atEnd': verification[ 'atEnd' ][ 'status' ] } : null,
             'redactions': this.#redactor.hits()
         }
-        this.#state[ 'status' ] = 'completed'
         this.#state[ 'finishedAt' ] = this.#now().toISOString()
+        if( this.#finish !== null ) {
+            const { status, entry, measurement } = await this.#finish( { 'state': this.#state } )
+            if( status === false ) { return this.#finishWith( { entry } ) }
+            this.#state[ 'measurement' ] = measurement
+        }
+        this.#state[ 'status' ] = 'completed'
         this.#line( { 'text': `DONE ${ this.#state[ 'runId' ] }` } )
         this.#save()
         return { 'status': 'completed' }
+    }
+
+
+    #finishWith( { entry } ) {
+        this.#state[ 'status' ] = 'failed'
+        this.#state[ 'failure' ] = { 'code': entry.code, 'text': entry.text }
+        this.#state[ 'openActions' ] = []
+        this.#line( { 'text': `FAILED ${ this.#state[ 'runId' ] } ${ entry.text }` } )
+        this.#save()
+        return { 'status': 'failed' }
     }
 
 

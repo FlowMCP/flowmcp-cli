@@ -32,7 +32,8 @@ const commandConfig = {
         'submitId':            { 'default': null, 'description': 'Task id or action id of a question.', 'example': null, 'hint': null, 'required': true, 'type': 'submitId', 'variadic': false },
         'taskId':              { 'default': null, 'description': 'Task id.', 'example': null, 'hint': null, 'required': true, 'type': 'workflowId', 'variadic': false },
         'toolName':            { 'default': null, 'description': 'Tool id.', 'example': null, 'hint': null, 'required': true, 'type': 'toolId', 'variadic': false },
-        'workflowRef':         { 'default': null, 'description': 'Workflow file name without .mjs, or login:<name>.', 'example': null, 'hint': null, 'required': true, 'type': 'workflowRef', 'variadic': false }
+        'benchmarkRef':        { 'default': null, 'description': 'Benchmark as benchmark:[<source>:]<namespace>/<name>.', 'example': null, 'hint': null, 'required': true, 'type': 'workflowRef', 'variadic': false },
+        'workflowRef':         { 'default': null, 'description': 'Benchmark as benchmark:[<source>:]<namespace>/<name>, or login:<name>.', 'example': null, 'hint': null, 'required': true, 'type': 'workflowRef', 'variadic': false }
     },
 
     'cli': {
@@ -123,7 +124,8 @@ const commandConfig = {
         ],
         'workflow': [
             'Experimental: enable it with "experimental": { "version": "4.4", "workflows": { "enabled": true } } in ~/.flowmcp/config.json.',
-            'Workflow files: ~/.flowmcp/experimental/workflows/<name>.mjs. Runs: ~/.flowmcp/experimental/runs/<runId>/.',
+            'Benchmarks: benchmarks/<namespace>/<name>/ in a schema folder, started as benchmark:[<source>:]<namespace>/<name>. Logins: login:<name>.',
+            'Runs: <grading folder>/benchmarks/<namespace>/<name>/runs/<runId>/ and <grading folder>/logins/<name>/runs/<runId>/. Measurements: <grading folder>/benchmarks/<namespace>/<name>/<version>/<date>-<hash>-<type>/.',
             'An agent starts a run, then follows {cliName} workflow watch <runId> with its Monitor tool; every other command runs without Monitor.',
             'Wake lines: ACTION <id> <kind> <target>, DONE <runId>, FAILED <runId> <text>. Details: {cliName} workflow status <runId>.'
         ]
@@ -797,7 +799,17 @@ const commandConfig = {
                     'args': [],
                     'children': {},
                     'constraints': { 'exactlyOne': [], 'required': [] },
-                    'description': 'List the workflow files and the configured logins.',
+                    'description': 'List the benchmarks of all schema folders and the configured logins.',
+                    'flags': [],
+                    'help': { 'aliases': [], 'deprecated': null, 'hidden': false, 'notes': [], 'section': null, 'tier': null },
+                    'output': 'json',
+                    'requires': [ 'initialized' ]
+                },
+                'rebuild': {
+                    'args': [ 'benchmarkRef' ],
+                    'children': {},
+                    'constraints': { 'exactlyOne': [], 'required': [] },
+                    'description': 'Score every stored measurement of a benchmark again with its current version.',
                     'flags': [],
                     'help': { 'aliases': [], 'deprecated': null, 'hidden': false, 'notes': [], 'section': null, 'tier': null },
                     'output': 'json',
@@ -837,7 +849,7 @@ const commandConfig = {
                     'args': [ 'workflowRef' ],
                     'children': {},
                     'constraints': { 'exactlyOne': [], 'required': [] },
-                    'description': 'Start a workflow as its own process and print the run id.',
+                    'description': 'Start a benchmark or a login as its own process and print the run id.',
                     'flags': [ 'foreground', 'input', 'session' ],
                     'help': { 'aliases': [], 'deprecated': null, 'hidden': false, 'notes': [ 'workflow' ], 'section': null, 'tier': null },
                     'output': 'json',
@@ -1017,8 +1029,8 @@ const commandConfig = {
         'skillRef': {
             'base': 'string',
             'description': 'A skill reference in the form {form}.',
-            'example': null, 'exampleFrom': null, 'form': '<namespace> or <namespace>/skill/<skill>, optional <source>: in front',
-            'listAllowed': null, 'max': null, 'min': null, 'pattern': '^([a-z][a-z0-9-]*:)?[a-z][a-z0-9-]*(/skill/[a-zA-Z][a-zA-Z0-9-]*)?$', 'values': null,
+            'example': null, 'exampleFrom': null, 'form': '<namespace> or <namespace>/skill/<skill>, optional <source>: in front; or benchmark:[<source>:]<namespace>/<name>[/<skill>]',
+            'listAllowed': null, 'max': null, 'min': null, 'pattern': '^(([a-z][a-z0-9-]*:)?[a-z][a-z0-9-]*(/skill/[a-zA-Z][a-zA-Z0-9-]*)?|benchmark:([a-z][a-z0-9-]*:)?[a-z][a-z0-9-]*/[a-z][a-z0-9-]*(/[a-z][a-z0-9-]*)?)$', 'values': null,
             'valuesFrom': null
         },
         'submitId': {
@@ -1041,9 +1053,9 @@ const commandConfig = {
         },
         'workflowRef': {
             'base': 'string',
-            'description': 'A workflow in the form {form} (list: {cliName} workflow list).',
-            'example': null, 'exampleFrom': null, 'form': '<name> or login:<name>', 'listAllowed': null, 'max': null,
-            'min': null, 'pattern': '^(login:)?[a-z][a-z0-9-]*$', 'values': null, 'valuesFrom': null
+            'description': 'A benchmark or login in the form {form} (list: {cliName} workflow list).',
+            'example': null, 'exampleFrom': null, 'form': 'benchmark:[<source>:]<namespace>/<name> or login:<name>', 'listAllowed': null, 'max': null,
+            'min': null, 'pattern': '^\\S+$', 'values': null, 'valuesFrom': null
         }
     }
 }

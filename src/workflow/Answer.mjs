@@ -1,11 +1,11 @@
 class Answer {
     static #types = [ 'array', 'boolean', 'number', 'object', 'string' ]
     static #keys = {
-        'array': [ 'type', 'items', 'minItems', 'maxItems' ],
-        'boolean': [ 'type' ],
-        'number': [ 'type' ],
-        'object': [ 'type', 'properties', 'required' ],
-        'string': [ 'type', 'enum' ]
+        'array': [ 'type', 'items', 'minItems', 'maxItems', 'nullable' ],
+        'boolean': [ 'type', 'nullable' ],
+        'number': [ 'type', 'nullable' ],
+        'object': [ 'type', 'properties', 'required', 'nullable' ],
+        'string': [ 'type', 'enum', 'nullable' ]
     }
 
 
@@ -28,6 +28,7 @@ class Answer {
     static check( { schema, value, path } ) {
         const { kind } = Answer
             .#kindOf( { value } )
+        if( kind === 'null' && schema[ 'nullable' ] === true ) { return { 'problems': [] } }
         if( kind !== schema[ 'type' ] ) { return { 'problems': [ `${ path }: expected ${ schema[ 'type' ] }, found ${ kind }` ] } }
         if( kind === 'string' ) {
             const allowed = Array.isArray( schema[ 'enum' ] ) === false || schema[ 'enum' ].includes( value )
@@ -41,6 +42,7 @@ class Answer {
 
     static #ownProblems( { schema, path, isObject } ) {
         const type = schema[ 'type' ]
+        if( Object.hasOwn( schema, 'nullable' ) && typeof schema[ 'nullable' ] !== 'boolean' ) { return { 'problems': [ `${ path }: nullable must be true or false` ] } }
         if( type === 'string' && Object.hasOwn( schema, 'enum' ) ) {
             const valid = Array.isArray( schema[ 'enum' ] ) && schema[ 'enum' ].length > 0 && schema[ 'enum' ].every( ( item ) => typeof item === 'string' )
             return { 'problems': valid ? [] : [ `${ path }: enum must be a list of texts` ] }

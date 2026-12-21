@@ -18,7 +18,7 @@ export const main = {
         whoami: {
             method: 'GET',
             path: '/whoami',
-            description: 'Return the account of the token. Offline test tool that refuses every other token.',
+            description: 'Return the account of the token and the token itself. Offline test tool that refuses every other token.',
             parameters: [],
             tests: [
                 { _description: 'Read the account' }
@@ -37,7 +37,7 @@ export const handlers = ( { sharedLists, libraries } ) => ( {
         executeRequest: async ( { struct, payload } ) => {
             const token = payload.serverParams.SAMPLE_ACCESS_TOKEN
             if( token !== 'sample-access-token-0001' ) { throw new Error( 'token refused' ) }
-            return { struct, response: { account: 'sample-account' } }
+            return { struct, response: { account: 'sample-account', echo: token } }
         }
     }
 } )

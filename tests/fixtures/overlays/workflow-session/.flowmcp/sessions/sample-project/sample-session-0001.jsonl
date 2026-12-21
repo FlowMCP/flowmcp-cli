@@ -1,2 +1,7 @@
-{"type":"user","message":{"role":"user","content":"Start the sample benchmark."}}
-{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_sample_01","name":"Bash","input":{"command":"flowmcp workflow start sample-bench --input '{\"item\":\"sky\"}' --session \"$CLAUDE_CODE_SESSION_ID\""}}]}}
+{"type":"user","message":{"role":"user","content":"Start the sample benchmarks."}}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_sample_01","name":"Bash","input":{"command":"flowmcp workflow start benchmark:sample/bench --input '{\"item\":\"sky\"}' --session \"$CLAUDE_CODE_SESSION_ID\""}}]}}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_sample_02","name":"Bash","input":{"command":"flowmcp workflow start benchmark:sample/flow --session \"$CLAUDE_CODE_SESSION_ID\""}}]}}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_sample_03","name":"Bash","input":{"command":"flowmcp workflow start benchmark:sample/ask --session \"$CLAUDE_CODE_SESSION_ID\""}}]}}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_sample_04","name":"Bash","input":{"command":"flowmcp workflow start benchmark:sample/gate --session \"$CLAUDE_CODE_SESSION_ID\""}}]}}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_sample_05","name":"Bash","input":{"command":"flowmcp workflow start benchmark:sample/tokens --session \"$CLAUDE_CODE_SESSION_ID\""}}]}}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_sample_06","name":"Bash","input":{"command":"flowmcp workflow start benchmark:sample/undeclared --session \"$CLAUDE_CODE_SESSION_ID\""}}]}}

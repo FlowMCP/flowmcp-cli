@@ -117,12 +117,13 @@ Ids: `namespace`, `namespace/schema`, `namespace/tool/name`, `namespace/selectio
 
 ### Workflow (experimental)
 
-A workflow is a file of steps that runs as its own process, next to the agent and without an MCP server. The agent starts it, follows it with `workflow watch` and answers what the run asks for. Everything here is off until the config switches it on (see Configuration).
+A workflow is a file of steps that runs as its own process, next to the agent and without an MCP server. There are two kinds: a benchmark, which lies in a schema folder, and a login, which is built from a template in the config. The agent starts a run, follows it with `workflow watch` and answers what the run asks for. Everything here is off until the config switches it on (see Configuration).
 
 | Command | Purpose |
 |---------|---------|
-| `workflow list` | The workflows in `~/.flowmcp/experimental/workflows/` and the configured logins. |
-| `workflow start <ref> [--input '<json>'] [--session <id>] [--foreground]` | Start a run. `<ref>` is a file name without `.mjs`, or `login:<name>`. Without `--foreground` the run detaches and the answer names the run id. |
+| `workflow list` | The benchmarks of all schema folders (with their skills) and the configured logins. |
+| `workflow start <ref> [--input '<json>'] [--session <id>] [--foreground]` | Start a run. `<ref>` is `benchmark:[<source>:]<namespace>/<name>` or `login:<name>`. Without `--foreground` the run detaches and the answer names the run id. |
+| `workflow rebuild <benchmarkRef>` | Score every stored measurement of a benchmark again with its current version; the old measurements stay. |
 | `workflow watch <runId> [--next]` | Print the progress lines and end at the first line that needs the agent: `ACTION a-NN <kind> <target>`, `DONE <runId>` or `FAILED <runId> <text>`. `--next` stops at the first open action. Meant to run under the Monitor tool of Claude Code. |
 | `workflow status [runId]` | All runs, or one run with its open actions and verification. |
 | `workflow task <runId> <callId> --session <id>` | The prompt for one subagent of a benchmark. |
@@ -134,9 +135,27 @@ A workflow is a file of steps that runs as its own process, next to the agent an
 
 Step kinds: `toolCall`, `compute`, `user`, `gate`, `subagents`, `evaluate`. A login (`login:<name>`) is built from a template (`oauth2`, with PKCE) and runs the kinds `receive`, `exchange`, `verify` and `commit`.
 
-**Benchmark.** A workflow with `verification: true` is bound to the Claude Code session that started it (`--session "$CLAUDE_CODE_SESSION_ID"`). The CLI reads the session files under `harnessSessionDirs` and checks that the start command, the prompt of each subagent and its submit appear there. Another session is refused (`WFL-E019`); `resume --force` continues in the new session, and the run then stays without a valid verification.
+**Benchmark folder.** A benchmark lies in `benchmarks/<namespace>/<name>/` of a schema folder:
 
-**Tokens.** A login stores its token in the token store, never in the `.env`. A stored token counts like a key from the `.env` for `requiredServerParams`, in `call`, in a workflow and in `grading … --with-keys`; `search`, `list` and `doctor` count it as present. The same name in both places fails (`TOK-E001`). An expired token is renewed with its refresh token when the template allows it. Values of stored tokens are replaced by `[redacted:<NAME>]` in every answer and every run file. A workflow names the tokens it uses in `tokenAccess`; any other key is refused (`WFL-E021`).
+```
+benchmarks/<namespace>/<name>/
+├── index.mjs          benchmark: name, version, description, the parts below
+├── workflow.mjs       the steps (verification: true is required)
+├── benchmark.mjs      rules (goals, chapters, metrics, the expectation of the raw output) and handlers.score
+├── converter.mjs      handlers.convert: the scored output to chart data per chart id
+├── report/report.mjs  handlers.render: the page index.html; other files in report/ are copied (.css)
+└── skills/            start.mjs and report.mjs, each a skill with type 'benchmark'
+```
+
+The CLI loads every file through the scanner and refuses a folder that breaks a rule (`BEN` codes); `flowmcp skill show benchmark:<namespace>/<name>/<skill>` prints a skill of the benchmark. The run lives in `<grading folder>/benchmarks/<namespace>/<name>/runs/<runId>/`, a login run in `<grading folder>/logins/<name>/runs/<runId>/`.
+
+**Measurement.** When a benchmark run ends, the CLI checks the raw output of the last step against the expectation of the rules, scores it, converts it and renders the page. It writes `output.json`, `chartdata/<id>.json`, `index.html` and the report files into `<grading folder>/benchmarks/<namespace>/<name>/<version>/<YYYYMMDD>-<hash>-<type>/` (the day the run ended, the first seven characters of `subject.hash` and `measurement.type` of the raw output; the type is `calibration` or `final`). An existing measurement folder is never replaced (`BEN-E011`). A valid final measurement is added to `series.json` next to the version folders; a `series.json` of another shape is refused (`BEN-E017`). Before the measurement, values of stored tokens in the raw output are replaced like in every run file. A broken raw output or a failing handler ends the run as failed and writes nothing; `output.json` is written last, so a folder without it is not a measurement. A run that failed only in its measurement keeps its steps: `workflow resume <runId> --from next` measures again without running a step. Handlers may be `async`.
+
+When two runs of the same benchmark finish at the same moment, one entry of `series.json` can be lost; `workflow rebuild` writes the series of the current version again from the measurement folders.
+
+**Verification.** A benchmark (`verification: true`) is bound to the Claude Code session that started it (`--session "$CLAUDE_CODE_SESSION_ID"`). The CLI reads the session files under `harnessSessionDirs` and checks that the start command, the prompt of each subagent and its submit appear there. Another session is refused (`WFL-E019`); `resume --force` continues in the new session, and the run then stays without a valid verification.
+
+**Tokens.** A login stores its token in the token store, never in the `.env`. A stored token counts like a key from the `.env` for `requiredServerParams`, in `call`, in a workflow and in `grading … --with-keys`; `search`, `list` and `doctor` count it as present. The same name in both places fails (`TOK-E001`). An expired token is renewed with its refresh token when the template allows it. Values of stored tokens are replaced by `[redacted:<NAME>]` in every answer and every run file. Not yet in the test files that `grading … --with-keys` keeps in the grading folder: the grading package writes the tool answer there as it came. A workflow names the tokens it uses in `tokenAccess`; any other key is refused (`WFL-E021`).
 
 ## Configuration
 
@@ -177,7 +196,8 @@ Only one module touches the disk (`src/managers/EnvironmentManager.mjs`); every 
 | Create | Only where nothing exists, exclusively (`wx`). An existing file is an error. |
 | Change | Only for profiles that allow it, only a regular file. The old file is kept first as `<file>.backup-<NNN>-<UTC>`; if that fails, nothing changes. |
 | Delete | Only the response cache. |
-| Workflow runs | `~/.flowmcp/experimental/runs/<runId>/`: the engine rewrites `state.json`, `progress.log` and the step files of its own run; answers land in `inbox/` once each. |
+| Workflow runs | `<grading folder>/benchmarks/<namespace>/<name>/runs/<runId>/` and `<grading folder>/logins/<name>/runs/<runId>/`: the engine rewrites `state.json`, `progress.log` and the step files of its own run; answers land in `inbox/` once each. |
+| Measurements | Created once and never changed; only `series.json` is changed, with a backup first. |
 | Never changed | `.env` files, `.env` backups, exports. |
 
 ## Architecture

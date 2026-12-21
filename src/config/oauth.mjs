@@ -8,7 +8,6 @@ const oauthConfig = {
             'version': '0.1.0',
             'description': 'Authorization code login with a loopback receiver. Fixed steps; a login entry fills only the params.',
             'header': {
-                'type': 'login',
                 'verification': false,
                 'harness': 'any',
                 'resumable': false,

@@ -2,6 +2,8 @@ import { basename, join, relative, resolve } from 'node:path'
 
 import { IdResolver } from 'flowmcp'
 
+import { workflowConfig } from '../config/workflow.mjs'
+import { Redactor } from '../workflow/Redactor.mjs'
 import { Tokens } from '../workflow/Tokens.mjs'
 import { Schemas } from './Schemas.mjs'
 
@@ -378,14 +380,14 @@ class GradingContext {
 
 
     async serverParams( { main, useKeys } ) {
-        if( useKeys === false ) { return { 'status': true, 'errors': [], 'serverParams': {} } }
+        if( useKeys === false ) { return { 'status': true, 'errors': [], 'serverParams': {}, 'redactor': null } }
         const required = Array.isArray( main[ 'requiredServerParams' ] ) ? main[ 'requiredServerParams' ] : []
         const { tokens, findings } = Tokens
             .create( { 'environmentManager': this.#environmentManager, 'now': () => new Date() } )
         if( tokens === null ) {
             const errors = findings
                 .map( ( finding ) => this.#codeManager.entry( finding ).entry )
-            return { 'status': false, errors, 'serverParams': {} }
+            return { 'status': false, errors, 'serverParams': {}, 'redactor': null }
         }
         const { names: stored } = tokens
             .storedNames()
@@ -395,8 +397,14 @@ class GradingContext {
             .serverParams( { 'required': usable, 'refresh': true } )
         const problems = found
             .map( ( finding ) => this.#codeManager.entry( finding ).entry )
-        if( status === false || problems.length > 0 ) { return { 'status': false, 'errors': errors.concat( problems ), 'serverParams': {} } }
-        return { 'status': true, 'errors': [], serverParams }
+        if( status === false || problems.length > 0 ) { return { 'status': false, 'errors': errors.concat( problems ), 'serverParams': {}, 'redactor': null } }
+        const secrets = usable
+            .filter( ( name ) => tokens.loginFor( { name } ).login !== null && Object.hasOwn( serverParams, name ) )
+            .map( ( name ) => ( { name, 'value': serverParams[ name ] } ) )
+        if( secrets.length === 0 ) { return { 'status': true, 'errors': [], serverParams, 'redactor': null } }
+        const { redactor } = Redactor
+            .create( { secrets, 'minLength': workflowConfig[ 'redaction' ][ 'minLength' ], 'replacement': workflowConfig[ 'redaction' ][ 'replacement' ] } )
+        return { 'status': true, 'errors': [], serverParams, redactor }
     }
 
 

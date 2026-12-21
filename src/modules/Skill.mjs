@@ -1,7 +1,10 @@
 import { FlowMCP } from 'flowmcp'
 
+import { workflowConfig } from '../config/workflow.mjs'
 import { Schemas } from '../helpers/Schemas.mjs'
 import { Skills } from '../helpers/Skills.mjs'
+import { Benchmarks } from '../workflow/Benchmarks.mjs'
+import { Experimental } from '../workflow/Experimental.mjs'
 
 
 class Skill {
@@ -11,6 +14,7 @@ class Skill {
     #codeManager
     #schemas
     #skills
+    #benchmarks
 
 
     constructor( { codeManager, environmentManager } ) {
@@ -18,6 +22,7 @@ class Skill {
         this.#codeManager = codeManager
         this.#schemas = new Schemas( { codeManager, environmentManager } )
         this.#skills = new Skills( { codeManager, 'schemas': this.#schemas } )
+        this.#benchmarks = new Benchmarks( { environmentManager } )
         Object.freeze( this )
     }
 
@@ -64,6 +69,9 @@ class Skill {
 
 
     async skillShow( { ref } ) {
+        const { is } = Benchmarks
+            .isReference( { ref, 'withSkill': true } )
+        if( is === true ) { return this.#benchmarkSkill( { ref } ) }
         const { sourceName, namespace, skillName } = Skill
             .#parseRef( { ref } )
         const { status, errors, skills, notes } = await this.#skills
@@ -107,6 +115,57 @@ class Skill {
             'source': match.source, 'status': true, tools, 'type': skill[ 'type' ], 'whenToUse': skill[ 'whenToUse' ]
         }
         return { result }
+    }
+
+
+    async #benchmarkSkill( { ref } ) {
+        const { value } = this.#environmentManager
+            .setting( { 'key': 'experimental' } )
+        const { status: enabled, findings: off } = Experimental
+            .read( { value, 'version': workflowConfig[ 'experimentalVersion' ] } )
+        if( enabled === false ) { return this.#failWith( { 'findings': off, 'errors': [] } ) }
+        const parts = ref.split( '/' )
+        const benchmarkRef = parts.slice( 0, 2 ).join( '/' )
+        const skillName = parts.length > 2 ? parts[ 2 ] : null
+        const { status, errors, findings, entry } = this.#benchmarks
+            .resolve( { 'ref': benchmarkRef } )
+        if( status === false ) { return this.#failWith( { findings, errors } ) }
+        const { status: loaded, errors: loadErrors, findings: loadFindings, benchmark } = await this.#benchmarks
+            .load( { entry } )
+        if( loaded === false ) { return this.#failWith( { 'findings': loadFindings, 'errors': loadErrors } ) }
+        const names = Object
+            .keys( benchmark.skills )
+        if( skillName === null ) {
+            const { name: cliName } = this.#environmentManager
+                .cli()
+            const listed = names
+                .map( ( name ) => ( { 'description': benchmark.skills[ name ][ 'description' ], name, 'show': `${ cliName } skill show ${ benchmarkRef }/${ name }`, 'source': benchmark.source, 'whenToUse': benchmark.skills[ name ][ 'whenToUse' ] } ) )
+            const { entry: success } = this.#codeManager
+                .entry( { 'code': 'SKC-S015', 'values': { 'namespace': benchmarkRef, 'count': listed.length } } )
+            return { 'result': { 'codes': [ success ], 'namespace': benchmarkRef, 'skillCount': listed.length, 'skills': listed, 'status': true } }
+        }
+        if( names.includes( skillName ) === false ) {
+            return this.#fail( { 'code': 'SKC-E009', 'values': { 'skill': skillName, 'namespace': benchmarkRef, 'available': names.join( ', ' ) }, 'notes': [] } )
+        }
+        const skill = benchmark.skills[ skillName ]
+        const id = `${ benchmarkRef }/${ skillName }`
+        const { entry: success } = this.#codeManager
+            .entry( { 'code': 'SKC-S014', 'values': { 'skill': id } } )
+        const result = {
+            'codes': [ success ], 'content': skill[ 'content' ], 'description': skill[ 'description' ], 'file': `${ benchmark.namespace }/${ benchmark.name }/skills/${ skillName }.mjs`, id,
+            'input': Array.isArray( skill[ 'input' ] ) ? skill[ 'input' ] : [], 'name': skillName,
+            'namespace': benchmark.namespace, 'output': skill[ 'output' ], 'prefill': [], 'requires': skill[ 'requires' ] === undefined ? {} : skill[ 'requires' ],
+            'source': benchmark.source, 'status': true, 'tools': [], 'type': skill[ 'type' ], 'whenToUse': skill[ 'whenToUse' ]
+        }
+        return { result }
+    }
+
+
+    #failWith( { findings, errors } ) {
+        const entries = findings
+            .map( ( finding ) => this.#codeManager.entry( finding ).entry )
+            .concat( errors )
+        return { 'result': { 'codes': entries, 'status': false } }
     }
 
 

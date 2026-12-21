@@ -19,12 +19,33 @@ All notable changes to `flowmcp-cli` are documented here.
   `.env` for `requiredServerParams`, also in `call` and grading with keys, and as present in
   `search`, `list` and `doctor`; the same name in both places fails
   (`TOK-E001`). Their values are redacted in every answer and run file. The `.env` is only read.
-- New code classes `WFL`, `TOK`, `OAU`, `RED`.
+- **Benchmark folders.** A benchmark lies in `benchmarks/<namespace>/<name>/` of a schema folder
+  (`index.mjs`, `workflow.mjs`, `benchmark.mjs`, `converter.mjs`, `report/report.mjs`,
+  `skills/start.mjs`, `skills/report.mjs`) and is started as
+  `benchmark:[<source>:]<namespace>/<name>`. Every file goes through the scanner; a folder that
+  breaks a rule is refused with a `BEN` code. Format `0.1.0-experimental`, workflow format
+  `0.3.0-experimental` (the header field `type` is gone; a benchmark requires
+  `verification: true`).
+- **Measurement.** After a benchmark run the CLI checks the raw output against the expectation of
+  the rules, scores, converts and renders it, and writes `output.json`, `chartdata/`,
+  `index.html` and the report files into
+  `<grading folder>/benchmarks/<namespace>/<name>/<version>/<YYYYMMDD>-<hash>-<type>/`, never over
+  an existing folder. Valid final measurements are listed in `series.json`. Stored tokens in the
+  raw output are redacted first; handlers may be `async`. A run that failed only in its
+  measurement is measured again with `workflow resume <runId> --from next`.
+- `workflow rebuild <benchmarkRef>` scores every stored measurement again with the current
+  version; `skill show benchmark:<namespace>/<name>[/<skill>]` shows the skills of a benchmark.
+- An expectation field may be `nullable: true`.
+- New code classes `WFL`, `TOK`, `OAU`, `RED`, `BEN`.
 - **Success codes.** Every successful command answers with at least one code of kind `S`
   (for example `CAL-S019` for a call, `HLP-S003` for `version`).
 
 ### Changed
 
+- **Workflow places (breaking, experimental).** Loose workflow files in
+  `~/.flowmcp/experimental/workflows/` are no longer read, and runs moved from
+  `~/.flowmcp/experimental/runs/` into the grading folder (`benchmarks/…/runs/`, `logins/…/runs/`).
+  `WFL-E007` is gone.
 - **Codes and answer (breaking).** Specification 4.4.0, chapter 30. Every answer is
   `{ status, codes, result }`: `codes` holds every code of the answer as
   `{ code, kind, text, fix, cause }`, `result` the payload (on failure the part that is still
@@ -54,6 +75,14 @@ All notable changes to `flowmcp-cli` are documented here.
   (the namespace is the suffix of the tool name or the first part of the spec id). Only when the
   tool is not there, every schema is loaded. Loaded schemas are kept for the life of the process,
   so a program that boots the CLI once pays the loading only on the first call.
+
+### Fixed
+
+- `grading deterministic … --with-keys` showed the value of a stored token in its answer when a
+  tool returned it; the answer is now redacted like the answer of `call`. The test files the
+  grading package keeps in the grading folder still hold the tool answer as it came.
+- `skill show benchmark:…` loaded benchmark files while workflows were switched off; it now
+  answers `WFL-E001` first.
 
 ## 5.0.0 — 2026-12-20
 

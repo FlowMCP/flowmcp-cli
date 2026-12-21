@@ -1,14 +1,12 @@
-import { createHash } from 'node:crypto'
-
-import { ScannedImport } from 'flowmcp'
-
 import { oauthConfig } from '../config/oauth.mjs'
 import { workflowConfig } from '../config/workflow.mjs'
 import { Answer } from '../workflow/Answer.mjs'
+import { Benchmarks } from '../workflow/Benchmarks.mjs'
 import { Definition } from '../workflow/Definition.mjs'
 import { Detach } from '../workflow/Detach.mjs'
 import { Engine } from '../workflow/Engine.mjs'
 import { Experimental } from '../workflow/Experimental.mjs'
+import { Measurement } from '../workflow/Measurement.mjs'
 import { Redactor } from '../workflow/Redactor.mjs'
 import { RunStore } from '../workflow/RunStore.mjs'
 import { Session } from '../workflow/Session.mjs'
@@ -20,6 +18,8 @@ class Workflow {
     static #pauseCell = new Int32Array( new SharedArrayBuffer( 4 ) )
     #environmentManager
     #codeManager
+    #benchmarks
+    #measurement
     #lines
     #now
     #sleep
@@ -28,6 +28,8 @@ class Workflow {
     constructor( { codeManager, environmentManager, lines } ) {
         this.#environmentManager = environmentManager
         this.#codeManager = codeManager
+        this.#benchmarks = new Benchmarks( { environmentManager } )
+        this.#measurement = new Measurement( { environmentManager } )
         this.#lines = lines
         this.#now = () => new Date()
         this.#sleep = ( ms ) => new Promise( ( resolveSleep ) => setTimeout( resolveSleep, ms ) )
@@ -38,20 +40,28 @@ class Workflow {
     async list() {
         const { status, failed, experimental, tokens } = this.#setup()
         if( status === false ) { return failed }
-        const { status: s2, errors, files } = this.#environmentManager
-            .list( { 'profile': 'workflows', 'folder': null } )
+        const { status: s2, errors, entries, strays } = this.#benchmarks
+            .discover()
         if( s2 === false ) { return Workflow.#failed( { errors } ) }
-        const { path } = this.#environmentManager
-            .location( { 'name': 'workflows', 'override': null } )
-        const { text: folder } = this.#environmentManager
-            .display( { path } )
-        const workflows = files
-            .map( ( file ) => ( { 'ref': file.name.replace( /\.mjs$/, '' ), 'file': file.name } ) )
+        const names = entries
+            .map( ( entry ) => entry.ref )
+        const benchmarks = entries
+            .map( ( entry ) => {
+                const shared = names.indexOf( entry.ref ) !== names.lastIndexOf( entry.ref )
+                const ref = shared === true ? entry.ref.replace( 'benchmark:', `benchmark:${ entry.source }:` ) : entry.ref
+                return { ref, 'source': entry.source, 'namespace': entry.namespace, 'name': entry.name, 'skill': `${ ref }/start` }
+            } )
+        const notes = strays
+            .map( ( finding ) => {
+                const { entry: cause } = this.#codeManager
+                    .entry( finding )
+                return this.#codeManager.wrap( { 'code': 'WFL-W053', 'values': { 'file': finding.values.file }, cause } ).entry
+            } )
         const { logins } = tokens
             .logins()
         const loginRefs = logins
             .map( ( login ) => Object.assign( { 'ref': `login:${ login.name }` }, login ) )
-        return this.#success( { 'code': 'WFL-S040', 'values': { 'count': workflows.length + loginRefs.length }, 'notes': [], 'payload': { folder, workflows, 'logins': loginRefs, 'experimental': experimental[ 'version' ] } } )
+        return this.#success( { 'code': 'WFL-S040', 'values': { 'count': benchmarks.length + loginRefs.length }, notes, 'payload': { benchmarks, 'logins': loginRefs, 'experimental': experimental[ 'version' ] } } )
     }
 
 
@@ -59,7 +69,7 @@ class Workflow {
         const { status, failed, experimental, tokens } = this.#setup()
         if( status === false ) { return failed }
         const { status: s2, failed: f2, definition, source } = await this
-            .#load( { workflowRef, experimental, tokens } )
+            .#load( { workflowRef, experimental, tokens, 'sha256': null } )
         if( s2 === false ) { return f2 }
         const { status: s3, findings: inputFindings, values } = Workflow
             .#checkInput( { 'spec': definition[ 'input' ], 'given': input === null ? {} : input, 'name': definition[ 'header' ][ 'name' ] } )
@@ -73,16 +83,18 @@ class Workflow {
         const { status: s6, errors: e6, runId } = RunStore
             .nextRunId( { 'environmentManager': this.#environmentManager, 'now': this.#now() } )
         if( s6 === false ) { return Workflow.#failed( { 'errors': e6 } ) }
-        const state = this.#initialState( { runId, workflowRef, definition, source, values, verification, serverParams } )
+        const state = this.#initialState( { runId, definition, source, values, verification, serverParams } )
         const { redactor } = this
             .#redactor( { tokens } )
+        const { home } = RunStore
+            .homeOf( { 'ref': source[ 'ref' ] } )
         const { store } = RunStore
-            .open( { 'environmentManager': this.#environmentManager, redactor, runId } )
+            .open( { 'environmentManager': this.#environmentManager, redactor, runId, home } )
         const { status: s7, errors: e7 } = store
             .writeState( { state } )
         if( s7 === false ) { return Workflow.#failed( { 'errors': e7 } ) }
         if( foreground === true ) { return this.#runInline( { runId, 'fromIndex': 0 } ) }
-        return this.#detach( { runId, 'args': [ 'workflow', 'run', runId ] } )
+        return this.#detach( { runId, 'args': [ 'workflow', 'run', runId ], store } )
     }
 
 
@@ -93,7 +105,7 @@ class Workflow {
         const { status: s2, failed: f2, state, store, redactor } = this
             .#openRun( { runId, tokens } )
         if( s2 === false ) { return f2 }
-        const { status: s3, failed: f3, definition } = await this
+        const { status: s3, failed: f3, definition, benchmark } = await this
             .#load( { 'workflowRef': state[ 'workflow' ][ 'ref' ], experimental, tokens, 'sha256': state[ 'workflow' ][ 'sha256' ] } )
         if( s3 === false ) { return this.#abort( { state, store, 'error': f3.result.codes[ 0 ] } ) }
         const useNames = Workflow
@@ -114,19 +126,66 @@ class Workflow {
         const { names: tooShort } = redactor
             .tooShort()
         state[ 'notes' ] = state[ 'notes' ].concat( tooShort.map( ( name ) => this.#codeManager.entry( { 'code': 'RED-W002', 'values': { name } } ).entry ) )
+        const finish = benchmark === null ? null : ( { 'state': running } ) => this.#measure( { benchmark, 'state': running, redactor } )
         const { engine } = Engine
-            .create( { 'environmentManager': this.#environmentManager, 'codeManager': this.#codeManager, definition, store, redactor, tokens, state, 'frozen': serverParams, 'now': this.#now, 'sleep': this.#sleep } )
+            .create( { 'environmentManager': this.#environmentManager, 'codeManager': this.#codeManager, definition, store, redactor, tokens, state, 'frozen': serverParams, finish, 'now': this.#now, 'sleep': this.#sleep } )
         const { status: finished } = await engine
             .run( { fromIndex, 'pid': process.pid } )
         if( finished !== 'completed' ) { return { 'result': { 'codes': state[ 'notes' ].concat( [ this.#stateError( { state } ) ] ), runId, 'state': finished, 'status': false } } }
-        return this.#success( { 'code': 'WFL-S041', 'values': { runId }, 'notes': state[ 'notes' ], 'payload': { runId, 'state': finished } } )
+        const { notes: measured } = this
+            .#measurementNotes( { state } )
+        return this.#success( { 'code': 'WFL-S041', 'values': { runId }, 'notes': state[ 'notes' ].concat( measured ), 'payload': { runId, 'state': finished, 'measurement': Object.hasOwn( state, 'measurement' ) ? state[ 'measurement' ] : null } } )
+    }
+
+
+    async #measure( { benchmark, state, redactor } ) {
+        const verification = state[ 'verification' ]
+        const run = {
+            'runId': state[ 'runId' ], 'session': verification[ 'sessionId' ], 'valid': verification[ 'valid' ] === true,
+            'costUsd': state[ 'costUsd' ], 'seconds': Math.round( ( Date.parse( state[ 'finishedAt' ] ) - Date.parse( state[ 'createdAt' ] ) ) / 1000 ),
+            'startedAt': state[ 'createdAt' ], 'finishedAt': state[ 'finishedAt' ]
+        }
+        const { value: raw } = redactor
+            .value( { 'value': state[ 'result' ][ 'output' ] } )
+        const { status, errors, finding, plan } = await this.#measurement
+            .prepare( { benchmark, raw, run, 'measurementName': null, 'now': new Date( state[ 'finishedAt' ] ) } )
+        if( status === false ) { return this.#measureFailed( { errors, finding } ) }
+        const { status: s2, errors: e2, finding: f2, written } = this.#measurement
+            .write( { plan } )
+        if( s2 === false ) { return this.#measureFailed( { 'errors': e2, 'finding': f2 } ) }
+        const { counts } = Measurement
+            .counts( { 'output': plan.output } )
+        if( counts === true ) {
+            const { entry } = Measurement
+                .seriesEntry( { 'output': plan.output, 'name': plan.name } )
+            const { status: s3, errors: e3, finding: f3 } = this.#measurement
+                .writeSeries( { 'base': plan.base, 'version': plan.version, 'entries': [ entry ], 'replace': false } )
+            if( s3 === false ) { return this.#measureFailed( { 'errors': e3, 'finding': f3 } ) }
+        }
+        const measurement = { 'ref': benchmark.ref, 'version': benchmark.version, 'name': written.name, 'folder': written.folder, 'page': written.page, 'inSeries': counts }
+        return { 'status': true, 'entry': null, measurement }
+    }
+
+
+    #measureFailed( { errors, finding } ) {
+        const entry = finding === null ? errors[ 0 ] : this.#codeManager.entry( finding ).entry
+        return { 'status': false, entry, 'measurement': null }
+    }
+
+
+    #measurementNotes( { state } ) {
+        if( Object.hasOwn( state, 'measurement' ) === false ) { return { 'notes': [] } }
+        const measurement = state[ 'measurement' ]
+        const { entry } = this.#codeManager
+            .entry( { 'code': 'BEN-S013', 'values': { 'ref': measurement[ 'ref' ], 'folder': measurement[ 'folder' ], 'page': measurement[ 'page' ] } } )
+        return { 'notes': [ entry ] }
     }
 
 
     async watch( { runId, next } ) {
         const { status, failed } = this.#setup()
         if( status === false ) { return failed }
-        const { status: s2, failed: f2, state } = this
+        const { status: s2, failed: f2, state, store } = this
             .#readRun( { runId } )
         if( s2 === false ) { return f2 }
         const printed = []
@@ -134,8 +193,8 @@ class Workflow {
             printed.push( line )
             this.#lines( { 'text': line } )
         }
-        const { log } = this
-            .#readLog( { runId } )
+        const { log } = Workflow
+            .#readLog( { store } )
         const lines = log
             .split( '\n' )
         const lastRun = lines
@@ -159,7 +218,7 @@ class Workflow {
         open.forEach( print )
         const until = this.#now().getTime() + workflowConfig[ 'timing' ][ 'watchMinutes' ] * 60000
         const { notes } = await this
-            .#follow( { runId, 'offset': log.length, next, print, until } )
+            .#follow( { runId, store, 'offset': log.length, next, print, until } )
         return this.#watchAnswer( { runId, printed, notes } )
     }
 
@@ -168,13 +227,11 @@ class Workflow {
         const { status, failed } = this.#setup()
         if( status === false ) { return failed }
         if( runId === null ) { return this.#runList() }
-        const { status: s2, failed: f2, state } = this
+        const { status: s2, failed: f2, state, store } = this
             .#readRun( { runId } )
         if( s2 === false ) { return f2 }
-        const { path } = this.#environmentManager
-            .location( { 'name': 'runs', 'override': null } )
-        const { text: folder } = this.#environmentManager
-            .display( { path } )
+        const { text: folder } = store
+            .folder()
         const steps = state[ 'steps' ]
             .map( ( step ) => ( { 'id': step[ 'id' ], 'kind': step[ 'kind' ], 'status': step[ 'status' ], 'error': step[ 'error' ] } ) )
         const verification = state[ 'verification' ][ 'required' ] === true
@@ -186,7 +243,7 @@ class Workflow {
             runId,
             'workflow': state[ 'workflow' ], 'state': stale ? 'interrupted' : state[ 'status' ],
             steps, 'openActions': state[ 'openActions' ], verification,
-            'failure': state[ 'failure' ], 'progressFile': `${ folder }/${ runId }/progress.log`,
+            'failure': state[ 'failure' ], 'progressFile': `${ folder }/progress.log`, 'measurement': Object.hasOwn( state, 'measurement' ) ? state[ 'measurement' ] : null,
             'heartbeatAt': state[ 'heartbeatAt' ], 'resultReady': state[ 'status' ] === 'completed'
         }
         return this.#success( { 'code': 'WFL-S042', 'values': { runId, 'state': payload.state }, 'notes': state[ 'notes' ], payload } )
@@ -254,7 +311,10 @@ class Workflow {
         if( state[ 'status' ] === 'completed' ) {
             const hits = state[ 'result' ][ 'redactions' ][ 'hits' ]
             const notes = hits === 0 ? [] : [ this.#codeManager.entry( { 'code': 'RED-W001', 'values': { 'hits': hits, 'names': state[ 'result' ][ 'redactions' ][ 'names' ].join( ', ' ) } } ).entry ]
-            return this.#success( { 'code': 'WFL-S046', 'values': { runId }, 'notes': state[ 'notes' ].concat( notes ), 'payload': { runId, 'output': state[ 'result' ][ 'output' ], 'verification': state[ 'result' ][ 'verification' ] } } )
+            const { notes: measured } = this
+                .#measurementNotes( { state } )
+            const measurement = Object.hasOwn( state, 'measurement' ) ? state[ 'measurement' ] : null
+            return this.#success( { 'code': 'WFL-S046', 'values': { runId }, 'notes': state[ 'notes' ].concat( notes, measured ), 'payload': { runId, 'output': state[ 'result' ][ 'output' ], 'verification': state[ 'result' ][ 'verification' ], measurement } } )
         }
         if( Workflow.#terminal.includes( state[ 'status' ] ) ) { return Workflow.#failed( { 'errors': [ this.#stateError( { state } ) ] } ) }
         return this.#fail( { 'findings': [ { 'code': 'WFL-E033', 'values': { runId, 'state': state[ 'status' ] } } ] } )
@@ -264,15 +324,15 @@ class Workflow {
     async cache( { runId, stepId } ) {
         const { status, failed } = this.#setup()
         if( status === false ) { return failed }
-        const { status: s2, failed: f2, state } = this
+        const { status: s2, failed: f2, state, store } = this
             .#readRun( { runId } )
         if( s2 === false ) { return f2 }
         const index = state[ 'steps' ]
             .findIndex( ( step ) => step[ 'id' ] === stepId )
         const entry = index === -1 ? null : state[ 'steps' ][ index ]
         if( entry === null || entry[ 'status' ] !== 'completed' ) { return this.#fail( { 'findings': [ { 'code': 'WFL-E032', 'values': { runId, 'step': stepId } } ] } ) }
-        const { status: s3, errors, content } = this.#environmentManager
-            .read( { 'profile': 'runState', 'file': `${ runId }/${ entry[ 'cache' ] }` } )
+        const { status: s3, errors, content } = store
+            .readFile( { 'file': entry[ 'cache' ] } )
         if( s3 === false ) { return Workflow.#failed( { errors } ) }
         return this.#success( { 'code': 'WFL-S047', 'values': { runId, 'step': stepId }, 'notes': [], 'payload': { runId, 'step': stepId, 'output': content[ 'output' ], 'finishedAt': content[ 'finishedAt' ] } } )
     }
@@ -313,7 +373,7 @@ class Workflow {
             .writeState( { state } )
         if( s6 === false ) { return Workflow.#failed( { 'errors': e6 } ) }
         if( foreground === true ) { return this.#runInline( { runId, fromIndex } ) }
-        return this.#detach( { runId, 'args': [ 'workflow', 'run', runId, '--from', String( fromIndex + 1 ) ] } )
+        return this.#detach( { runId, 'args': [ 'workflow', 'run', runId, '--from', String( fromIndex + 1 ) ], store } )
     }
 
 
@@ -365,6 +425,102 @@ class Workflow {
     }
 
 
+    async rebuild( { benchmarkRef } ) {
+        const { status, failed, experimental, tokens } = this.#setup()
+        if( status === false ) { return failed }
+        const { is } = Benchmarks
+            .isReference( { 'ref': benchmarkRef, 'withSkill': false } )
+        if( is === false ) { return this.#fail( { 'findings': [ { 'code': 'WFL-E003', 'values': { 'ref': benchmarkRef } } ] } ) }
+        const { status: s2, failed: f2, benchmark } = await this
+            .#load( { 'workflowRef': benchmarkRef, experimental, tokens, 'sha256': null } )
+        if( s2 === false ) { return f2 }
+        const base = `${ benchmark.namespace }/${ benchmark.name }`
+        const { status: s3, errors: e3, files } = this.#environmentManager
+            .list( { 'profile': 'benchmarkOutput', 'folder': null } )
+        if( s3 === false ) { return Workflow.#failed( { 'errors': e3 } ) }
+        const stored = files
+            .map( ( file ) => file.name )
+            .filter( ( name ) => name.startsWith( `${ base }/` ) && name.endsWith( '/output.json' ) )
+            .map( ( name ) => {
+                const [ , , version, measurement ] = name.split( '/' )
+                return { version, measurement, 'file': name }
+            } )
+        const current = stored
+            .filter( ( item ) => item.version === benchmark.version )
+            .map( ( item ) => item.measurement )
+        const sources = stored
+            .filter( ( item ) => current.includes( item.measurement ) === false )
+            .filter( ( item, position, all ) => all.findIndex( ( other ) => other.measurement === item.measurement ) === position )
+        const kept = current
+            .map( ( measurement ) => ( { measurement, 'file': `${ base }/${ benchmark.version }/${ measurement }/output.json` } ) )
+        const rescored = await sources
+            .reduce( async ( previous, item ) => {
+                const done = await previous
+                const result = await this.#rescore( { benchmark, item } )
+                return done.concat( [ result ] )
+            }, Promise.resolve( [] ) )
+        const keptRead = kept
+            .map( ( item ) => {
+                const { status: read, errors, content } = this.#environmentManager
+                    .read( { 'profile': 'benchmarkOutput', 'file': item.file } )
+                const skipped = ( cause ) => ( { 'note': this.#codeManager.wrap( { 'code': 'BEN-W016', 'values': { 'folder': item.measurement }, cause } ).entry, 'output': null, 'measurement': item.measurement } )
+                if( read === false ) { return skipped( errors[ 0 ] ) }
+                const { found } = Measurement
+                    .isOutput( { 'output': content } )
+                const { entry: shape } = this
+                    .#notOutput( { benchmark } )
+                if( found === false ) { return skipped( shape ) }
+                const { entry: note } = this.#codeManager
+                    .entry( { 'code': 'BEN-I015', 'values': { 'folder': item.measurement } } )
+                return { note, 'output': content, 'measurement': item.measurement }
+            } )
+        const entries = rescored
+            .concat( keptRead )
+            .filter( ( item ) => item.output !== null && Measurement.counts( { 'output': item.output } ).counts === true )
+            .map( ( item ) => Measurement.seriesEntry( { 'output': item.output, 'name': item.measurement } ).entry )
+        const { status: s4, errors: e4, finding: f4 } = this.#measurement
+            .writeSeries( { base, 'version': benchmark.version, entries, 'replace': true } )
+        if( s4 === false && f4 !== null ) { return this.#fail( { 'findings': [ f4 ] } ) }
+        if( s4 === false ) { return Workflow.#failed( { 'errors': e4 } ) }
+        const written = rescored
+            .filter( ( item ) => item.output !== null )
+            .length
+        const notes = rescored
+            .concat( keptRead )
+            .map( ( item ) => item.note )
+            .filter( ( note ) => note !== null )
+        return this.#success( { 'code': 'BEN-S014', 'values': { 'ref': benchmark.ref, 'version': benchmark.version, written, 'kept': keptRead.length }, notes, 'payload': { 'ref': benchmark.ref, 'version': benchmark.version, written, 'kept': keptRead.length, 'series': entries.length } } )
+    }
+
+
+    #notOutput( { benchmark } ) {
+        return this.#codeManager
+            .entry( { 'code': 'BEN-E010', 'values': { 'ref': benchmark.ref, 'runId': 'unknown', 'problems': 'output.json must be an object with run and measurement' } } )
+    }
+
+
+    async #rescore( { benchmark, item } ) {
+        const skipped = ( cause ) => ( { 'note': this.#codeManager.wrap( { 'code': 'BEN-W016', 'values': { 'folder': `${ item.version }/${ item.measurement }` }, cause } ).entry, 'output': null, 'measurement': item.measurement } )
+        const { status, errors, content } = this.#environmentManager
+            .read( { 'profile': 'benchmarkOutput', 'file': item.file } )
+        if( status === false ) { return skipped( errors[ 0 ] ) }
+        const { found } = Measurement
+            .isOutput( { 'output': content } )
+        const { entry: shape } = this
+            .#notOutput( { benchmark } )
+        if( found === false ) { return skipped( shape ) }
+        const { raw } = Measurement
+            .rawOf( { 'output': content } )
+        const { status: s2, errors: e2, finding: f2, plan } = await this.#measurement
+            .prepare( { benchmark, raw, 'run': content[ 'run' ], 'measurementName': item.measurement, 'now': null } )
+        if( s2 === false ) { return skipped( f2 === null ? e2[ 0 ] : this.#codeManager.entry( f2 ).entry ) }
+        const { status: s3, errors: e3, finding: f3 } = this.#measurement
+            .write( { plan } )
+        if( s3 === false ) { return skipped( f3 === null ? e3[ 0 ] : this.#codeManager.entry( f3 ).entry ) }
+        return { 'note': null, 'output': plan.output, 'measurement': item.measurement }
+    }
+
+
     #setup() {
         const { value } = this.#environmentManager
             .setting( { 'key': 'experimental' } )
@@ -383,38 +539,34 @@ class Workflow {
             const { entry } = tokens
                 .loginEntry( { login } )
             if( entry === null ) {
-                const available = Object.keys( experimental[ 'logins' ] ).map( ( name ) => `login:${ name }` ).join( ', ' ) || 'none'
-                return { 'status': false, 'failed': this.#fail( { 'findings': [ { 'code': 'OAU-E012', 'values': { login, available } } ] } ), 'definition': null, 'source': null }
+                const names = Object
+                    .keys( experimental[ 'logins' ] )
+                    .map( ( name ) => `login:${ name }` )
+                const available = names.length > 0 ? names.join( ', ' ) : 'none'
+                return Workflow.#notLoaded( { 'failed': this.#fail( { 'findings': [ { 'code': 'OAU-E012', 'values': { login, available } } ] } ) } )
             }
             const { status, findings, definition } = Definition
                 .fromTemplate( { 'loginName': login, entry, oauthConfig, workflowConfig } )
-            if( status === false ) { return { 'status': false, 'failed': this.#fail( { findings } ), 'definition': null, 'source': null } }
-            return { 'status': true, 'failed': null, definition, 'source': { 'kind': 'template', 'template': entry[ 'template' ], 'sha256': null } }
+            if( status === false ) { return Workflow.#notLoaded( { 'failed': this.#fail( { findings } ) } ) }
+            return { 'status': true, 'failed': null, definition, 'source': { 'kind': 'template', 'ref': workflowRef, 'template': entry[ 'template' ], 'sha256': null }, 'benchmark': null }
         }
-        const file = `${ workflowRef }.mjs`
-        const { status: s1, content } = this.#environmentManager
-            .read( { 'profile': 'workflows', file } )
-        if( s1 === false ) {
-            const { files } = this.#environmentManager
-                .list( { 'profile': 'workflows', 'folder': null } )
-            const available = files.map( ( item ) => item.name.replace( /\.mjs$/, '' ) ).join( ', ' ) || 'none'
-            return { 'status': false, 'failed': this.#fail( { 'findings': [ { 'code': 'WFL-E003', 'values': { 'ref': workflowRef, available } } ] } ), 'definition': null, 'source': null }
-        }
-        const hash = createHash( 'sha256' )
-            .update( content )
-            .digest( 'hex' )
-        if( sha256 !== undefined && sha256 !== hash ) { return { 'status': false, 'failed': this.#fail( { 'findings': [ { 'code': 'WFL-E036', 'values': { 'ref': workflowRef } } ] } ), 'definition': null, 'source': null } }
-        const { path } = this.#environmentManager
-            .location( { 'name': 'workflows', 'override': null } )
-        const { module, reason } = await ScannedImport
-            .load( { 'filePath': `${ path }/${ file }`, 'profile': 'schema' } )
-            .then( ( loaded ) => ( { 'module': loaded.module, 'reason': null } ) )
-            .catch( ( error ) => ( { 'module': null, 'reason': error.message } ) )
-        if( module === null ) { return { 'status': false, 'failed': this.#fail( { 'findings': [ { 'code': 'WFL-E004', 'values': { 'ref': workflowRef, reason } } ] } ), 'definition': null, 'source': null } }
-        const { status, findings, definition } = Definition
-            .check( { 'workflow': module[ 'workflow' ], 'source': 'file', workflowConfig } )
-        if( status === false ) { return { 'status': false, 'failed': this.#fail( { findings } ), 'definition': null, 'source': null } }
-        return { 'status': true, 'failed': null, definition, 'source': { 'kind': 'file', file, 'sha256': hash } }
+        const { is } = Benchmarks
+            .isReference( { 'ref': workflowRef, 'withSkill': false } )
+        if( is === false ) { return Workflow.#notLoaded( { 'failed': this.#fail( { 'findings': [ { 'code': 'WFL-E003', 'values': { 'ref': workflowRef } } ] } ) } ) }
+        const { status: s1, errors: e1, findings: f1, entry } = this.#benchmarks
+            .resolve( { 'ref': workflowRef } )
+        if( s1 === false ) { return Workflow.#notLoaded( { 'failed': this.#failWith( { 'findings': f1, 'errors': e1 } ) } ) }
+        const { status: s2, errors: e2, findings: f2, benchmark } = await this.#benchmarks
+            .load( { entry } )
+        if( s2 === false ) { return Workflow.#notLoaded( { 'failed': this.#failWith( { 'findings': f2, 'errors': e2 } ) } ) }
+        if( sha256 !== null && sha256 !== benchmark.sha256 ) { return Workflow.#notLoaded( { 'failed': this.#fail( { 'findings': [ { 'code': 'WFL-E036', 'values': { 'ref': workflowRef } } ] } ) } ) }
+        const ref = `benchmark:${ entry.source }:${ entry.namespace }/${ entry.name }`
+        return { 'status': true, 'failed': null, 'definition': benchmark.definition, 'source': { 'kind': 'benchmark', ref, 'sha256': benchmark.sha256 }, benchmark }
+    }
+
+
+    static #notLoaded( { failed } ) {
+        return { 'status': false, failed, 'definition': null, 'source': null, 'benchmark': null }
     }
 
 
@@ -422,7 +574,7 @@ class Workflow {
         const { experimental, tokens } = this
             .#setup()
         return this
-            .#load( { 'workflowRef': state[ 'workflow' ][ 'ref' ], experimental, tokens, 'sha256': state[ 'workflow' ][ 'sha256' ] === null ? undefined : state[ 'workflow' ][ 'sha256' ] } )
+            .#load( { 'workflowRef': state[ 'workflow' ][ 'ref' ], experimental, tokens, 'sha256': state[ 'workflow' ][ 'sha256' ] } )
     }
 
 
@@ -467,7 +619,7 @@ class Workflow {
 
 
     async #precheckTokens( { definition, tokens } ) {
-        if( definition[ 'header' ][ 'type' ] === 'login' ) {
+        if( Object.hasOwn( definition, 'login' ) ) {
             const { status, findings, errors, store } = tokens
                 .openStore( { 'create': false } )
             if( status === false ) { return { 'status': false, 'failed': this.#failWith( { findings, errors } ), 'serverParams': null } }
@@ -491,12 +643,12 @@ class Workflow {
     }
 
 
-    #initialState( { runId, workflowRef, definition, source, values, verification, serverParams } ) {
+    #initialState( { runId, definition, source, values, verification, serverParams } ) {
         const header = definition[ 'header' ]
         const now = this.#now().toISOString()
         return {
             runId,
-            'workflow': { 'ref': workflowRef, 'name': header[ 'name' ], 'version': header[ 'version' ], 'type': header[ 'type' ], 'source': source[ 'kind' ], 'sha256': source[ 'sha256' ] },
+            'workflow': { 'ref': source[ 'ref' ], 'name': header[ 'name' ], 'version': header[ 'version' ], 'source': source[ 'kind' ], 'sha256': source[ 'sha256' ] },
             'status': 'starting', 'createdAt': now, 'heartbeatAt': now, 'finishedAt': null, 'pid': null,
             'input': values,
             'verification': Object.assign( { 'valid': verification[ 'required' ] ? true : null, 'atEnd': null, 'steps': {}, 'sessionChanges': [] }, verification ),
@@ -520,45 +672,50 @@ class Workflow {
 
 
     #openRun( { runId, tokens } ) {
-        const { status, failed, state } = this
+        const { status, failed, state, home } = this
             .#readRun( { runId } )
         if( status === false ) { return { 'status': false, failed, 'state': null, 'store': null, 'redactor': null } }
         const { redactor } = tokens === null
             ? Redactor.create( { 'secrets': this.#environmentManager.envEntries().entries, 'minLength': workflowConfig[ 'redaction' ][ 'minLength' ], 'replacement': workflowConfig[ 'redaction' ][ 'replacement' ] } )
             : this.#redactor( { tokens } )
         const { store } = RunStore
-            .open( { 'environmentManager': this.#environmentManager, redactor, runId } )
+            .open( { 'environmentManager': this.#environmentManager, redactor, runId, home } )
         return { 'status': true, 'failed': null, state, store, redactor }
     }
 
 
     #readRun( { runId } ) {
+        const missing = { 'status': false, 'failed': this.#fail( { 'findings': [ { 'code': 'WFL-E013', 'values': { runId } } ] } ), 'state': null, 'home': null, 'store': null }
+        const { status: located, errors, home } = RunStore
+            .locate( { 'environmentManager': this.#environmentManager, runId } )
+        if( located === false ) { return { 'status': false, 'failed': Workflow.#failed( { errors } ), 'state': null, 'home': null, 'store': null } }
+        if( home === null ) { return missing }
+        const { store } = RunStore
+            .open( { 'environmentManager': this.#environmentManager, 'redactor': null, runId, home } )
         const { pause, attempts } = workflowConfig[ 'timing' ][ 'readRetry' ]
         const read = Array
             .from( { 'length': attempts } )
             .reduce( ( found, _, index ) => {
                 if( found.status === true ) { return found }
                 if( index > 0 ) { Atomics.wait( Workflow.#pauseCell, 0, 0, pause ) }
-                return this.#environmentManager
-                    .read( { 'profile': 'runState', 'file': `${ runId }/state.json` } )
+                return store.readState()
             }, { 'status': false, 'content': null } )
-        if( read.status === false ) { return { 'status': false, 'failed': this.#fail( { 'findings': [ { 'code': 'WFL-E013', 'values': { runId } } ] } ), 'state': null } }
-        return { 'status': true, 'failed': null, 'state': read.content }
+        if( read.status === false ) { return missing }
+        return { 'status': true, 'failed': null, 'state': read.content, home, store }
     }
 
 
-    #readLog( { runId } ) {
-        const { status, content } = this.#environmentManager
-            .read( { 'profile': 'runLog', 'file': `${ runId }/progress.log` } )
-        const text = status === true ? content : ''
+    static #readLog( { store } ) {
+        const { log: text } = store
+            .readLog()
         const complete = text.slice( 0, text.lastIndexOf( '\n' ) + 1 )
         return { 'log': complete }
     }
 
 
-    async #follow( { runId, offset, next, print, until } ) {
-        const { log: read } = this
-            .#readLog( { runId } )
+    async #follow( { runId, store, offset, next, print, until } ) {
+        const { log: read } = Workflow
+            .#readLog( { store } )
         const log = read.length < offset ? read.padEnd( offset ) : read
         const fresh = log
             .slice( offset )
@@ -583,7 +740,7 @@ class Workflow {
             return { 'ended': false, 'notes': [ entry ] }
         }
         await this.#sleep( workflowConfig[ 'timing' ][ 'pollMs' ] )
-        return this.#follow( { runId, 'offset': log.length, next, print, until } )
+        return this.#follow( { runId, store, 'offset': log.length, next, print, until } )
     }
 
 
@@ -596,13 +753,13 @@ class Workflow {
 
     #runList() {
         const { status, errors, runs } = RunStore
-            .runIds( { 'environmentManager': this.#environmentManager } )
+            .runs( { 'environmentManager': this.#environmentManager } )
         if( status === false ) { return Workflow.#failed( { errors } ) }
         const items = runs
-            .map( ( runId ) => {
+            .map( ( { runId } ) => {
                 const { state } = this.#readRun( { runId } )
                 const { stale } = this.#stale( { state } )
-                return { runId, 'workflow': state[ 'workflow' ][ 'name' ], 'state': stale ? 'interrupted' : state[ 'status' ], 'createdAt': state[ 'createdAt' ] }
+                return { runId, 'workflow': state[ 'workflow' ][ 'ref' ], 'state': stale ? 'interrupted' : state[ 'status' ], 'createdAt': state[ 'createdAt' ] }
             } )
         return this.#success( { 'code': 'WFL-S051', 'values': { 'count': items.length }, 'notes': [], 'payload': { 'runs': items } } )
     }
@@ -648,10 +805,11 @@ class Workflow {
         if( definition[ 'header' ][ 'resumable' ] !== true ) { return { 'status': false, 'findings': [ { 'code': 'WFL-E014', 'values': { runId, 'reason': 'the workflow is not resumable' } } ], 'fromIndex': null } }
         const firstOpen = state[ 'steps' ]
             .findIndex( ( step ) => step[ 'status' ] !== 'completed' && step[ 'status' ] !== 'skipped' )
-        const fromIndex = from === 'next' ? firstOpen : Number( from ) - 1
         const steps = definition[ 'steps' ]
+        if( firstOpen === -1 && from === 'next' ) { return { 'status': true, 'findings': [], 'fromIndex': steps.length } }
+        const fromIndex = from === 'next' ? firstOpen : Number( from ) - 1
         const rows = [
-            [ firstOpen === -1, 'all steps are completed' ],
+            [ firstOpen === -1, 'all steps are completed; --from next only finishes the run again' ],
             [ fromIndex < 0 || fromIndex >= steps.length, `step ${ from } does not exist` ],
             [ fromIndex > firstOpen && firstOpen !== -1, `steps before ${ fromIndex + 1 } are not all completed` ],
             [ steps.slice( Math.max( fromIndex, 0 ) ).some( ( step ) => step[ 'resumable' ] !== true ), 'a step from there on is not resumable' ]
@@ -692,17 +850,15 @@ class Workflow {
     }
 
 
-    #detach( { runId, args } ) {
+    #detach( { runId, args, store } ) {
         const { path, home } = this.#environmentManager
             .workingFolder()
         const { status, pid, reason } = Detach
             .start( { args, 'cwd': path, home } )
         if( status === false ) { return this.#fail( { 'findings': [ { 'code': 'WFL-E037', 'values': { runId, reason } } ] } ) }
-        const { path: runs } = this.#environmentManager
-            .location( { 'name': 'runs', 'override': null } )
-        const { text: folder } = this.#environmentManager
-            .display( { 'path': runs } )
-        return this.#success( { 'code': 'WFL-S052', 'values': { runId }, 'notes': [], 'payload': { runId, pid, 'state': 'started', 'progressFile': `${ folder }/${ runId }/progress.log` } } )
+        const { text: folder } = store
+            .folder()
+        return this.#success( { 'code': 'WFL-S052', 'values': { runId }, 'notes': [], 'payload': { runId, pid, 'state': 'started', 'progressFile': `${ folder }/progress.log` } } )
     }
 
 

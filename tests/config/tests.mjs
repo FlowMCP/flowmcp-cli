@@ -56,15 +56,19 @@ const testConfig = {
         'Skill': { 'prefix': 'SKC', 'handlers': [ 'skill show' ] },
         'Status': { 'prefix': 'STA', 'handlers': [ 'status' ] },
         'Validate': { 'prefix': 'VLD', 'handlers': [ 'schema-check', 'schemas' ] },
-        'Workflow': { 'prefix': 'WFL', 'handlers': [ 'workflow cache', 'workflow cancel', 'workflow list', 'workflow result', 'workflow resume', 'workflow run', 'workflow start', 'workflow status', 'workflow store create', 'workflow store status', 'workflow submit', 'workflow task', 'workflow watch' ] }
+        'Workflow': { 'prefix': 'WFL', 'handlers': [ 'workflow cache', 'workflow cancel', 'workflow list', 'workflow rebuild', 'workflow result', 'workflow resume', 'workflow run', 'workflow start', 'workflow status', 'workflow store create', 'workflow store status', 'workflow submit', 'workflow task', 'workflow watch' ] }
     },
     'shared': {
+        'Benchmarks': { 'prefix': 'BEN', 'reachedBy': 'workflow direct cases on sample benchmarks that are copied and changed in the test home' },
         'CommandManager': { 'prefix': 'CMD', 'reachedBy': 'command cases with wrong arguments or flags; direct cases with a broken command config' },
         'EnvironmentManager': { 'prefix': 'ENV', 'reachedBy': 'command cases with broken homes; direct cases with a broken app config' },
         'ExecutionManager': { 'prefix': 'CMD', 'reachedBy': 'process cases: the CLI as its own process, with exit code, output streams and home path redaction' },
         'CodeManager': { 'prefix': 'COD', 'reachedBy': 'direct cases with broken code tables, origins and texts' },
         'GradingContext': { 'prefix': 'GRA', 'reachedBy': 'grading command cases' },
-        'Schemas': { 'prefix': 'SCH', 'reachedBy': 'command cases on fixture schemas that break one rule each' }
+        'OAuth': { 'prefix': 'OAU', 'reachedBy': 'workflow direct cases with a local sample provider' },
+        'Redactor': { 'prefix': 'RED', 'reachedBy': 'workflow direct cases with stored tokens and short secrets' },
+        'Schemas': { 'prefix': 'SCH', 'reachedBy': 'command cases on fixture schemas that break one rule each' },
+        'Tokens': { 'prefix': 'TOK', 'reachedBy': 'workflow direct cases with the token store' }
     },
     'handlers': {}
 }

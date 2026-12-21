@@ -38,7 +38,7 @@ class Definition {
         const { findings: inputFindings } = Definition
             .#inputFindings( { 'input': workflow[ 'input' ], name, workflowConfig } )
         const { findings: stepFindings } = Definition
-            .#stepsFindings( { 'steps': workflow[ 'steps' ], header, name, workflowConfig } )
+            .#stepsFindings( { 'steps': workflow[ 'steps' ], source, name, workflowConfig } )
         const { findings: resultFindings } = Definition
             .#resultFindings( { workflow, name, source } )
         return Definition
@@ -104,7 +104,6 @@ class Definition {
             [ typeof header[ 'name' ] !== 'string' || new RegExp( workflowConfig[ 'namePattern' ] ).test( header[ 'name' ] ) === false, 'header.name must be lower case with dashes' ],
             [ typeof header[ 'version' ] !== 'string' || header[ 'version' ].length === 0, 'header.version must be a text' ],
             [ typeof header[ 'description' ] !== 'string' || header[ 'description' ].length === 0, 'header.description must be a text' ],
-            [ workflowConfig[ 'types' ].includes( header[ 'type' ] ) === false, `header.type must be one of ${ workflowConfig[ 'types' ].join( ', ' ) }` ],
             [ typeof header[ 'verification' ] !== 'boolean', 'header.verification must be true or false' ],
             [ typeof header[ 'resumable' ] !== 'boolean', 'header.resumable must be true or false' ],
             [ harness !== 'any' && harnessNamed === false, `header.harness must be 'any' or { name } with one of ${ Object.keys( workflowConfig[ 'harnesses' ] ).join( ', ' ) }` ],
@@ -117,13 +116,8 @@ class Definition {
             .#limitFindings( { 'limits': header[ 'limits' ], name, workflowConfig } )
         const { findings: accessFindings } = Definition
             .#accessFindings( { 'tokenAccess': header[ 'tokenAccess' ], name, source, workflowConfig } )
-        const typed = [
-            [ header[ 'type' ] === 'benchmark' && header[ 'verification' ] !== true, { 'code': 'WFL-E006', 'values': { name } } ],
-            [ header[ 'type' ] === 'login' && source !== 'template', Definition.#problem( { name, 'problem': 'type login comes only from the login templates of the CLI' } ) ]
-        ]
-            .filter( ( [ broken ] ) => broken === true )
-            .map( ( [ , finding ] ) => finding )
-        return { 'findings': plain.concat( limitFindings, accessFindings, typed ) }
+        const verified = source === 'benchmark' && header[ 'verification' ] !== true ? [ { 'code': 'WFL-E006', 'values': { name } } ] : []
+        return { 'findings': plain.concat( limitFindings, accessFindings, verified ) }
     }
 
 
@@ -194,7 +188,7 @@ class Definition {
     }
 
 
-    static #stepsFindings( { steps, header, name, workflowConfig } ) {
+    static #stepsFindings( { steps, source, name, workflowConfig } ) {
         if( Array.isArray( steps ) === false || steps.length === 0 ) { return { 'findings': [ Definition.#problem( { name, 'problem': 'steps must be a non-empty list' } ) ] } }
         const ids = steps
             .map( ( step ) => step !== null && typeof step === 'object' ? step[ 'id' ] : null )
@@ -202,12 +196,12 @@ class Definition {
             .filter( ( id, index ) => ids.indexOf( id ) !== index )
             .map( ( id ) => Definition.#problem( { name, 'problem': `step id '${ id }' is used twice` } ) )
         const each = steps
-            .flatMap( ( step, index ) => Definition.#stepFindings( { step, index, steps, header, name, workflowConfig } ).findings )
+            .flatMap( ( step, index ) => Definition.#stepFindings( { step, index, steps, source, name, workflowConfig } ).findings )
         return { 'findings': doubled.concat( each ) }
     }
 
 
-    static #stepFindings( { step, index, steps, header, name, workflowConfig } ) {
+    static #stepFindings( { step, index, steps, source, name, workflowConfig } ) {
         const isObject = ( item ) => item !== null && typeof item === 'object' && Array.isArray( item ) === false
         const label = isObject( step ) && typeof step[ 'id' ] === 'string' ? step[ 'id' ] : `#${ index + 1 }`
         const say = ( problem ) => Definition.#problem( { name, 'problem': `step ${ label }: ${ problem }` } )
@@ -215,8 +209,8 @@ class Definition {
             return { 'findings': [ say( `kind must be one of ${ Object.keys( workflowConfig[ 'kinds' ] ).join( ', ' ) }` ) ] }
         }
         const kind = workflowConfig[ 'kinds' ][ step[ 'kind' ] ]
-        if( kind[ 'types' ].includes( header[ 'type' ] ) === false ) {
-            return { 'findings': [ { 'code': 'WFL-E008', 'values': { name, 'step': label, 'kind': step[ 'kind' ], 'type': header[ 'type' ] } } ] }
+        if( kind[ 'sources' ].includes( source ) === false ) {
+            return { 'findings': [ { 'code': 'WFL-E008', 'values': { name, 'step': label, 'kind': step[ 'kind' ], source } } ] }
         }
         const allowed = workflowConfig[ 'stepFields' ]
             .concat( Definition.#kindKeys[ step[ 'kind' ] ], [ 'when' ] )
@@ -236,26 +230,23 @@ class Definition {
             [ typeof step[ 'resumable' ] !== 'boolean', say( 'resumable must be true or false' ) ],
             [ step[ 'resumable' ] === true && kind[ 'resumable' ] === false, say( `kind ${ step[ 'kind' ] } can never be resumed` ) ],
             [ checks === null || Object.keys( step[ 'verification' ] ).join( ',' ) !== 'checks', say( 'verification must be { checks: [ ... ] }' ) ],
-            [ checks !== null && checks.some( ( check ) => kind[ 'checks' ].includes( check ) === false ), say( `checks allowed for ${ step[ 'kind' ] }: ${ kind[ 'checks' ].join( ', ' ) || 'none' }` ) ],
+            [ checks !== null && checks.some( ( check ) => kind[ 'checks' ].includes( check ) === false ), say( `checks allowed for ${ step[ 'kind' ] }: ${ kind[ 'checks' ].length > 0 ? kind[ 'checks' ].join( ', ' ) : 'none' }` ) ],
             [ Object.hasOwn( step, 'when' ) && ( isObject( step[ 'when' ] ) === false || Object.keys( step[ 'when' ] ).sort().join( ',' ) !== 'equals,value' ), say( 'when must be { value, equals }' ) ]
         ]
         const plain = rows
             .filter( ( [ broken ] ) => broken === true )
             .map( ( [ , finding ] ) => finding )
-        const contradiction = header[ 'verification' ] === false && checks !== null && checks.length > 0
-            ? [ { 'code': 'WFL-E007', 'values': { name, 'step': label } } ]
-            : []
         const { problems } = Definition
-            .#kindProblems( { step, steps, index, header, workflowConfig } )
-        return { 'findings': plain.concat( contradiction, problems.map( say ) ) }
+            .#kindProblems( { step, steps, index, workflowConfig } )
+        return { 'findings': plain.concat( problems.map( say ) ) }
     }
 
 
-    static #kindProblems( { step, steps, index, header, workflowConfig } ) {
+    static #kindProblems( { step, steps, index, workflowConfig } ) {
         const checkers = {
             'commit': () => [],
             'compute': () => typeof step[ 'handler' ] === 'function' ? [] : [ 'handler must be a function' ],
-            'evaluate': () => Definition.#evaluateProblems( { step, header, workflowConfig } ),
+            'evaluate': () => Definition.#evaluateProblems( { step, workflowConfig } ),
             'exchange': () => [],
             'gate': () => Definition.#gateProblems( { step, steps, index, workflowConfig } ),
             'receive': () => typeof step[ 'route' ] === 'string' && step[ 'route' ].startsWith( '/' ) ? [] : [ 'route must start with /' ],
@@ -340,10 +331,9 @@ class Definition {
     }
 
 
-    static #evaluateProblems( { step, header, workflowConfig } ) {
+    static #evaluateProblems( { step, workflowConfig } ) {
         const reads = step[ 'reads' ]
         const rows = [
-            [ header[ 'verification' ] !== true, 'evaluate reads the session and needs header.verification true' ],
             [ Array.isArray( reads ) === false || reads.length === 0 || reads.some( ( item ) => workflowConfig[ 'evaluateReads' ].includes( item ) === false ), `reads must list some of ${ workflowConfig[ 'evaluateReads' ].join( ', ' ) }` ],
             [ typeof step[ 'handler' ] !== 'function', 'handler must be a function' ]
         ]
