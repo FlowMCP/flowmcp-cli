@@ -875,8 +875,10 @@ class Workflow {
     #detach( { runId, args, store } ) {
         const { path, home } = this.#environmentManager
             .workingFolder()
+        const { env } = this.#environmentManager
+            .childEnvironment( { home } )
         const { status, pid, reason } = Detach
-            .start( { args, 'cwd': path, home } )
+            .start( { args, 'cwd': path, env } )
         if( status === false ) { return this.#fail( { 'findings': [ { 'code': 'WFL-E037', 'values': { runId, reason } } ] } ) }
         const { text: folder } = store
             .folder()

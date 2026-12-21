@@ -1,8 +1,8 @@
 const oauthConfig = {
     'experimental': true,
-    'supported': [ 'oauth2' ],
     'planned': [ 'oauth2-discovery', 'atproto' ],
     'quirks': [ 'access_type', 'include_granted_scopes', 'prompt' ],
+    'supported': [ 'oauth2' ],
     'templates': {
         'oauth2': {
             'version': '0.1.0',

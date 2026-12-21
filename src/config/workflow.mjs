@@ -1,23 +1,6 @@
 const workflowConfig = {
-    'experimentalVersion': '4.4',
-    'format': 'flowmcp-workflow',
-    'formatVersions': [ '0.3.0-experimental' ],
-    'headerFields': [ 'format', 'formatVersion', 'name', 'version', 'description', 'verification', 'tokenAccess', 'harness', 'resumable', 'limits' ],
     'access': [ 'use', 'write' ],
-    'progressModes': [ 'lines', 'silent' ],
-    'stepFields': [ 'id', 'kind', 'progress', 'resumable', 'verification' ],
-    'kinds': {
-        'toolCall':  { 'sources': [ 'benchmark' ], 'wake': null, 'checks': [], 'resumable': true },
-        'compute':   { 'sources': [ 'benchmark' ], 'wake': null, 'checks': [], 'resumable': true },
-        'gate':      { 'sources': [ 'benchmark' ], 'wake': null, 'checks': [], 'resumable': true },
-        'user':      { 'sources': [ 'benchmark' ], 'wake': 'ask-user', 'checks': [], 'resumable': true },
-        'subagents': { 'sources': [ 'benchmark' ], 'wake': 'spawn-agent', 'checks': [ 'prompt-as-declared', 'protocol-as-expected', 'submit-from-same-agent' ], 'resumable': true },
-        'evaluate':  { 'sources': [ 'benchmark' ], 'wake': null, 'checks': [ 'custom' ], 'resumable': true },
-        'receive':   { 'sources': [ 'template' ], 'wake': 'login', 'checks': [], 'resumable': false },
-        'exchange':  { 'sources': [ 'template' ], 'wake': null, 'checks': [], 'resumable': false },
-        'verify':    { 'sources': [ 'template' ], 'wake': null, 'checks': [], 'resumable': false },
-        'commit':    { 'sources': [ 'template' ], 'wake': null, 'checks': [], 'resumable': false }
-    },
+    'answerTypes': [ 'array', 'boolean', 'number', 'object', 'string' ],
     'benchmark': {
         'format': 'flowmcp-benchmark',
         'formatVersions': [ '0.1.0-experimental' ],
@@ -43,26 +26,47 @@ const workflowConfig = {
         'assetPattern': '^[a-z][a-z0-9-]*\\.css$',
         'extensions': [ '.mjs', '.css' ]
     },
-    'gateChecks': [ 'equals', 'evaluate', 'money', 'present' ],
     'evaluateReads': [ 'session:main', 'session:subagents' ],
-    'answerTypes': [ 'array', 'boolean', 'number', 'object', 'string' ],
+    'experimentalVersion': '4.4',
+    'format': 'flowmcp-workflow',
+    'formatVersions': [ '0.3.0-experimental' ],
+    'gateChecks': [ 'equals', 'evaluate', 'money', 'present' ],
+    'harnesses': {
+        'claude-code': { 'variable': 'CLAUDE_CODE_SESSION_ID', 'suggestedDir': '~/.claude/projects' }
+    },
+    'headerFields': [ 'format', 'formatVersion', 'name', 'version', 'description', 'verification', 'tokenAccess', 'harness', 'resumable', 'limits' ],
+    'idPattern': '^[a-z][A-Za-z0-9]*$',
     'inputTypes': [ 'boolean', 'number', 'string' ],
+    'kinds': {
+        'toolCall':  { 'sources': [ 'benchmark' ], 'wake': null, 'checks': [], 'resumable': true },
+        'compute':   { 'sources': [ 'benchmark' ], 'wake': null, 'checks': [], 'resumable': true },
+        'gate':      { 'sources': [ 'benchmark' ], 'wake': null, 'checks': [], 'resumable': true },
+        'user':      { 'sources': [ 'benchmark' ], 'wake': 'ask-user', 'checks': [], 'resumable': true },
+        'subagents': { 'sources': [ 'benchmark' ], 'wake': 'spawn-agent', 'checks': [ 'prompt-as-declared', 'protocol-as-expected', 'submit-from-same-agent' ], 'resumable': true },
+        'evaluate':  { 'sources': [ 'benchmark' ], 'wake': null, 'checks': [ 'custom' ], 'resumable': true },
+        'receive':   { 'sources': [ 'template' ], 'wake': 'login', 'checks': [], 'resumable': false },
+        'exchange':  { 'sources': [ 'template' ], 'wake': null, 'checks': [], 'resumable': false },
+        'verify':    { 'sources': [ 'template' ], 'wake': null, 'checks': [], 'resumable': false },
+        'commit':    { 'sources': [ 'template' ], 'wake': null, 'checks': [], 'resumable': false }
+    },
     'limits': {
         'runMinutes': { 'min': 1, 'max': 30 },
         'maxParallelSubagents': { 'min': 1, 'max': 10 },
         'maxUsd': { 'min': 0, 'max': 100 }
     },
-    'waitMinutes': { 'min': 1, 'max': 30 },
-    'harnesses': {
-        'claude-code': { 'variable': 'CLAUDE_CODE_SESSION_ID', 'suggestedDir': '~/.claude/projects' }
-    },
     'lines': {
         'wake': [ 'ACTION', 'DONE', 'FAILED' ],
         'progress': [ 'RUN', 'STEP', 'VERIFY' ]
     },
-    'runIdPattern': '^wf-[0-9]{8}-[0-9]{3}$',
-    'idPattern': '^[a-z][A-Za-z0-9]*$',
     'namePattern': '^[a-z][a-z0-9-]*$',
+    'progressModes': [ 'lines', 'silent' ],
+    'redaction': {
+        'minLength': 8,
+        'forms': [ 'plain', 'urlEncoded', 'base64', 'base64url' ],
+        'replacement': '[redacted:{name}]'
+    },
+    'runIdPattern': '^wf-[0-9]{8}-[0-9]{3}$',
+    'stepFields': [ 'id', 'kind', 'progress', 'resumable', 'verification' ],
     'taskPrefix': 'Benchmark task: ',
     'timing': {
         'pollMs': 100,
@@ -72,11 +76,7 @@ const workflowConfig = {
         'tokenMarginMinutes': 5,
         'readRetry': { 'attempts': 5, 'pause': 20 }
     },
-    'redaction': {
-        'minLength': 8,
-        'forms': [ 'plain', 'urlEncoded', 'base64', 'base64url' ],
-        'replacement': '[redacted:{name}]'
-    }
+    'waitMinutes': { 'min': 1, 'max': 30 }
 }
 
 

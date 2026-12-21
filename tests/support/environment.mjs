@@ -48,6 +48,9 @@ const environmentChecks = ( { check } ) => {
     const full = makeHome( { config } )
     const { status: s2, environmentManager: env } = EnvironmentManager.create( { appConfig, codeManager, 'system': { cli, 'cwd': full.cwd, 'home': full.home, 'variables': { 'FLOWMCP_RESOURCES': 'res', 'UNRELATED': 'x' } } } )
     check( { 'label': 'valid config: create ok', 'ok': s2 === true } )
+    const { env: childEnv } = env
+        .childEnvironment( { 'home': '/sample/home' } )
+    check( { 'label': 'child environment keeps every variable and sets HOME', 'ok': childEnv[ 'UNRELATED' ] === 'x' && childEnv[ 'HOME' ] === '/sample/home' } )
     check( { 'label': 'initialized', 'ok': env.isInitialized().initialized === true } )
     check( { 'label': 'setting relative to globalFolder', 'ok': env.location( { 'name': 'gradingData', 'override': null } ).path === join( full.home, '.flowmcp', 'my-grading' ) } )
     check( { 'label': 'export follows data setting', 'ok': env.location( { 'name': 'gradingExport', 'override': null } ).path === join( full.home, '.flowmcp', 'my-grading', '_exports' ) } )

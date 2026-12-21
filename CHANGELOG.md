@@ -95,6 +95,13 @@ All notable changes to `flowmcp-cli` are documented here.
 - `workflow watch` reported a run as stopped (`WFL-E029`) while a long compute step held the
   engine busy and its heartbeat could not be written; a run now counts as stopped only when its
   heartbeat is old and its engine process is gone.
+- The flag codes `CMD-E006`, `CMD-E007`, `CMD-E013`, `CMD-E014` and `CMD-E023` carry an action
+  that names the next step.
+- `config/oauth.mjs` and `config/workflow.mjs` list their top keys in alphabetical order.
+- The detached engine gets its environment from the environment manager
+  (`childEnvironment( { home } )`); `workflow/Detach.mjs` no longer reads `process.env`.
+- Test cases now prove `WFL-E029` (watch of a stopped engine), `WFL-E031` (no session folder
+  configured) and `ENV-E038` (no session file for the session id).
 
 ## 5.0.0 — 2026-12-20
 

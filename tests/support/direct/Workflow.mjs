@@ -479,6 +479,9 @@ const calls = {
         const noSession = await run( [ 'workflow', 'start', 'benchmark:sample/bench', '--input', input ] )
         const wrongInput = await run( [ 'workflow', 'start', 'benchmark:sample/bench', '--input', '{"colour":"x","hash":"abc1234","type":"calibration"}', '--session', sessionId ] )
         const notObject = await run( [ 'workflow', 'start', 'benchmark:sample/bench', '--input', '[1]', '--session', sessionId ] )
+        const unknownSession = await run( [ 'workflow', 'start', 'benchmark:sample/bench', '--input', input, '--session', 'unknown-session-0001' ] )
+        const noDirs = open( { 'overlays': withSession, 'edit': ( { config } ) => { delete config[ 'experimental' ][ 'harnessSessionDirs' ] } } )
+        const noDir = await noDirs.run( [ 'workflow', 'start', 'benchmark:sample/bench', '--input', input, '--session', sessionId ] )
         const started = run( [ 'workflow', 'start', 'benchmark:sample/bench', '--input', input, '--session', sessionId, '--foreground' ] )
         const runId = await runNumber( { home, 'number': 1 } )
         await openActions( { home, runId, 'kind': 'spawn-agent', 'count': 2 } )
@@ -495,6 +498,8 @@ const calls = {
             [ codes( noSession ) === 'WFL-E011', `no session: ${ codes( noSession ) }` ],
             [ codes( wrongInput ) === 'WFL-E010', `wrong input: ${ codes( wrongInput ) }` ],
             [ codes( notObject ) === 'WFL-E010', `input not an object: ${ codes( notObject ) }` ],
+            [ JSON.stringify( unknownSession ).includes( 'ENV-E038' ), `unknown session: ${ JSON.stringify( unknownSession ) }` ],
+            [ codes( noDir ) === 'WFL-E031', `no session folder configured: ${ JSON.stringify( noDir ) }` ],
             [ codes( taskNoSession ) === 'WFL-E011', `task without session: ${ codes( taskNoSession ) }` ],
             [ codes( taskOther ) === 'WFL-E019', `task other session: ${ codes( taskOther ) }` ],
             [ codes( badAnswer ) === 'WFL-E016', `bad answer: ${ codes( badAnswer ) }` ],
@@ -706,7 +711,7 @@ const calls = {
         }, 'ms': 5000 } )
         const watched = await run( [ 'workflow', 'watch', started.runId ] )
         const detached = Detach
-            .start( { 'args': [], 'cwd': 7, home } )
+            .start( { 'args': [], 'cwd': 7, 'env': { 'HOME': home } } )
         return verdict( { 'checks': [
             [ started.status === true && started.state === 'started' && Number.isInteger( started.pid ), `start: ${ JSON.stringify( started ) }` ],
             [ finished !== null, 'the engine process finished the run' ],
@@ -934,6 +939,9 @@ const calls = {
         writeFileSync( file, JSON.stringify( Object.assign( {}, state, { 'pid': process.pid } ), null, 4 ) )
         const busy = await run( [ 'workflow', 'status', second.runId ] )
         writeFileSync( file, JSON.stringify( state, null, 4 ) )
+        const stopped = await run( [ 'workflow', 'watch', second.runId ] )
+        const stoppedLine = `FAILED ${ second.runId } FMC:R-CLI:WFL-E029: engine process stopped '${ second.runId }'`
+        observe( { 'entries': stopped.lines.includes( stoppedLine ) ? [ { 'code': 'FMC:R-CLI:WFL-E029', 'cause': null } ] : [] } )
         const cancelled = await run( [ 'workflow', 'cancel', second.runId ] )
         const shown = await run( [ 'workflow', 'status', second.runId ] )
         return verdict( { 'checks': [
@@ -941,6 +949,7 @@ const calls = {
             [ finished.status === true && finished.state === 'completed', `run: ${ codes( finished ) } ${ finished.state }` ],
             [ codes( refused ) === 'WFL-E037', `refused: ${ codes( refused ) }` ],
             [ busy.state !== 'interrupted', `old heartbeat, engine alive: ${ busy.state }` ],
+            [ stopped.lines.includes( stoppedLine ), `watch of a stopped engine: ${ JSON.stringify( stopped.lines ) }` ],
             [ Detach.alive( { 'pid': process.pid } ).alive === true && Detach.alive( { 'pid': null } ).alive === false && Detach.alive( { 'pid': 2147483646 } ).alive === false, 'engine alive check' ],
             [ cancelled.status === true && cancelled.cancelled === true && cancelled.requested === false, `cancel stale: ${ JSON.stringify( cancelled ) }` ],
             [ shown.state === 'cancelled', `status after cancel: ${ shown.state }` ]

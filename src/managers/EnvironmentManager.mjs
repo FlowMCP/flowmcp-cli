@@ -37,7 +37,7 @@ class EnvironmentManager {
         this.#profiles = Object.freeze( profiles )
         this.#requestTimeout = Object.freeze( requestTimeout )
         this.#settings = Object.freeze( settings )
-        this.#system = Object.freeze( { 'cwd': system.cwd, 'home': system.home, 'piped': system.stdin === 'piped' } )
+        this.#system = Object.freeze( { 'cwd': system.cwd, 'home': system.home, 'piped': system.stdin === 'piped', 'inherited': Object.freeze( Object.assign( {}, system.variables ) ) } )
         this.#variables = Object.freeze( variables )
         Object.freeze( this )
     }
@@ -678,6 +678,13 @@ class EnvironmentManager {
 
     workingFolder() {
         return { 'path': this.#system.cwd, 'home': this.#system.home }
+    }
+
+
+    childEnvironment( { home } ) {
+        const env = Object
+            .assign( {}, this.#system.inherited, { 'HOME': home } )
+        return { env }
     }
 
 
