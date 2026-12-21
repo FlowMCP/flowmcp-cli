@@ -92,6 +92,9 @@ All notable changes to `flowmcp-cli` are documented here.
 - A workflow run warned with `RED-W002` (secret too short to redact) for every short value of the
   environment, also for ones the workflow never uses; it now warns only for the server params the
   workflow uses. Every value is still redacted as before.
+- `workflow watch` reported a run as stopped (`WFL-E029`) while a long compute step held the
+  engine busy and its heartbeat could not be written; a run now counts as stopped only when its
+  heartbeat is old and its engine process is gone.
 
 ## 5.0.0 — 2026-12-20
 

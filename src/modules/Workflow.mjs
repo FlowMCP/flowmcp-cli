@@ -787,7 +787,10 @@ class Workflow {
     #stale( { state } ) {
         if( Workflow.#terminal.includes( state[ 'status' ] ) ) { return { 'stale': false } }
         const age = this.#now().getTime() - Date.parse( state[ 'heartbeatAt' ] )
-        return { 'stale': age > workflowConfig[ 'timing' ][ 'staleSeconds' ] * 1000 }
+        if( age <= workflowConfig[ 'timing' ][ 'staleSeconds' ] * 1000 ) { return { 'stale': false } }
+        const { alive } = Detach
+            .alive( { 'pid': state[ 'pid' ] } )
+        return { 'stale': alive === false }
     }
 
 

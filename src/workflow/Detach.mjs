@@ -17,6 +17,17 @@ class Detach {
             return { 'status': false, 'pid': null, 'reason': error.message }
         }
     }
+
+
+    static alive( { pid } ) {
+        if( Number.isInteger( pid ) === false || pid <= 0 ) { return { 'alive': false } }
+        try {
+            process.kill( pid, 0 )
+            return { 'alive': true }
+        } catch( error ) {
+            return { 'alive': error.code === 'EPERM' }
+        }
+    }
 }
 
 

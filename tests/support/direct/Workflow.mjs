@@ -931,6 +931,8 @@ const calls = {
         const file = join( runFolder( { home, 'runId': second.runId } ), 'state.json' )
         const state = JSON.parse( readFileSync( file, 'utf8' ) )
         state[ 'heartbeatAt' ] = '2026-01-01T00:00:00.000Z'
+        writeFileSync( file, JSON.stringify( Object.assign( {}, state, { 'pid': process.pid } ), null, 4 ) )
+        const busy = await run( [ 'workflow', 'status', second.runId ] )
         writeFileSync( file, JSON.stringify( state, null, 4 ) )
         const cancelled = await run( [ 'workflow', 'cancel', second.runId ] )
         const shown = await run( [ 'workflow', 'status', second.runId ] )
@@ -938,6 +940,8 @@ const calls = {
             [ first.status === true && first.state === 'started' && first.pid === null, `start: ${ JSON.stringify( first ) }` ],
             [ finished.status === true && finished.state === 'completed', `run: ${ codes( finished ) } ${ finished.state }` ],
             [ codes( refused ) === 'WFL-E037', `refused: ${ codes( refused ) }` ],
+            [ busy.state !== 'interrupted', `old heartbeat, engine alive: ${ busy.state }` ],
+            [ Detach.alive( { 'pid': process.pid } ).alive === true && Detach.alive( { 'pid': null } ).alive === false && Detach.alive( { 'pid': 2147483646 } ).alive === false, 'engine alive check' ],
             [ cancelled.status === true && cancelled.cancelled === true && cancelled.requested === false, `cancel stale: ${ JSON.stringify( cancelled ) }` ],
             [ shown.state === 'cancelled', `status after cancel: ${ shown.state }` ]
         ] } )
