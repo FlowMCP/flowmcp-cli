@@ -119,6 +119,44 @@ class Tokens {
     }
 
 
+    envValues( { references, login } ) {
+        const { status, errors, entries } = this.#environmentManager
+            .envEntries()
+        if( status === false ) { return { 'status': false, 'finding': { 'code': 'OAU-E010', 'values': { login, 'name': '.env', 'reason': errors[ 0 ].text } }, 'values': [] } }
+        const resolved = references
+            .map( ( reference ) => {
+                if( reference === null ) { return { 'value': null, 'missing': null } }
+                const match = reference.match( /^\{\{env:([A-Z][A-Z0-9_]*)\}\}$/ )
+                if( match === null ) { return { 'value': reference, 'missing': null } }
+                const entry = entries
+                    .find( ( item ) => item.name === match[ 1 ] )
+                return entry === undefined ? { 'value': null, 'missing': match[ 1 ] } : { 'value': entry.value, 'missing': null }
+            } )
+        const missing = resolved
+            .find( ( item ) => item.missing !== null )
+        if( missing !== undefined ) { return { 'status': false, 'finding': { 'code': 'OAU-E010', 'values': { login, 'name': missing.missing, 'reason': 'not in the .env' } }, 'values': [] } }
+        return { 'status': true, 'finding': null, 'values': resolved.map( ( item ) => item.value ) }
+    }
+
+
+    storeSecrets() {
+        const { status, store } = this
+            .openStore( { 'create': false } )
+        if( status === false ) { return { 'secrets': [] } }
+        const { infos } = store
+            .list()
+        const secrets = infos
+            .flatMap( ( { name } ) => {
+                const { access, refresh } = store
+                    .secret( { name } )
+                return [ { name, 'value': access }, { 'name': `${ name }_REFRESH`, 'value': refresh } ]
+            } )
+            .filter( ( { value } ) => value !== null )
+        store.close()
+        return { secrets }
+    }
+
+
     async #storeValues( { names, refresh } ) {
         const { status, findings, errors, store } = this
             .openStore( { 'create': false } )
@@ -180,44 +218,6 @@ class Tokens {
             'obtainedAt': now.toISOString()
         } )
         return { 'finding': null, 'value': token.access }
-    }
-
-
-    envValues( { references, login } ) {
-        const { status, errors, entries } = this.#environmentManager
-            .envEntries()
-        if( status === false ) { return { 'status': false, 'finding': { 'code': 'OAU-E010', 'values': { login, 'name': '.env', 'reason': errors[ 0 ].text } }, 'values': [] } }
-        const resolved = references
-            .map( ( reference ) => {
-                if( reference === null ) { return { 'value': null, 'missing': null } }
-                const match = reference.match( /^\{\{env:([A-Z][A-Z0-9_]*)\}\}$/ )
-                if( match === null ) { return { 'value': reference, 'missing': null } }
-                const entry = entries
-                    .find( ( item ) => item.name === match[ 1 ] )
-                return entry === undefined ? { 'value': null, 'missing': match[ 1 ] } : { 'value': entry.value, 'missing': null }
-            } )
-        const missing = resolved
-            .find( ( item ) => item.missing !== null )
-        if( missing !== undefined ) { return { 'status': false, 'finding': { 'code': 'OAU-E010', 'values': { login, 'name': missing.missing, 'reason': 'not in the .env' } }, 'values': [] } }
-        return { 'status': true, 'finding': null, 'values': resolved.map( ( item ) => item.value ) }
-    }
-
-
-    storeSecrets() {
-        const { status, store } = this
-            .openStore( { 'create': false } )
-        if( status === false ) { return { 'secrets': [] } }
-        const { infos } = store
-            .list()
-        const secrets = infos
-            .flatMap( ( { name } ) => {
-                const { access, refresh } = store
-                    .secret( { name } )
-                return [ { name, 'value': access }, { 'name': `${ name }_REFRESH`, 'value': refresh } ]
-            } )
-            .filter( ( { value } ) => value !== null )
-        store.close()
-        return { secrets }
     }
 }
 

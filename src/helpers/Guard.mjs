@@ -37,7 +37,8 @@ class Guard {
         const owner = Object
             .keys( owners )
             .find( ( file ) => frame.includes( `/src/${ file }:` ) )
-        return { 'code': owner === undefined ? crashCode : owners[ owner ] }
+        if( owner === undefined ) { return { 'code': crashCode } }
+        return { 'code': owners[ owner ] }
     }
 }
 

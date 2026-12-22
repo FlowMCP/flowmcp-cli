@@ -112,18 +112,6 @@ class Schemas {
     }
 
 
-    async #loadEntries( { entries } ) {
-        const schemas = await entries
-            .reduce( ( promise, entry ) => promise.then( async ( done ) => {
-                const { status: loaded, errors: loadErrors, main, handlersFn } = await this
-                    .load( { 'filePath': entry.filePath, 'bustCache': false } )
-                const schema = { 'errors': loadErrors, 'file': entry.file, 'filePath': entry.filePath, handlersFn, 'listsFolder': entry.listsFolder, loaded, main, 'ref': entry.ref, 'source': entry.source }
-                return done.concat( [ schema ] )
-            } ), Promise.resolve( [] ) )
-        return { 'status': true, 'errors': [], schemas }
-    }
-
-
     async pipeline( { filePath, listsFolder } ) {
         const { path: base } = this.#environmentManager
             .location( { 'name': 'allowedLibraries', 'override': null } )
@@ -258,6 +246,18 @@ class Schemas {
                 return { 'name': source.name, schemas }
             } )
         return { 'status': true, 'errors': [], sources }
+    }
+
+
+    async #loadEntries( { entries } ) {
+        const schemas = await entries
+            .reduce( ( promise, entry ) => promise.then( async ( done ) => {
+                const { status: loaded, errors: loadErrors, main, handlersFn } = await this
+                    .load( { 'filePath': entry.filePath, 'bustCache': false } )
+                const schema = { 'errors': loadErrors, 'file': entry.file, 'filePath': entry.filePath, handlersFn, 'listsFolder': entry.listsFolder, loaded, main, 'ref': entry.ref, 'source': entry.source }
+                return done.concat( [ schema ] )
+            } ), Promise.resolve( [] ) )
+        return { 'status': true, 'errors': [], schemas }
     }
 
 

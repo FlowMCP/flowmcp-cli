@@ -46,14 +46,6 @@ class GradingStatus {
     }
 
 
-    #notes( { causes, target } ) {
-        const notes = causes
-            .filter( ( cause, index, all ) => all.findIndex( ( other ) => other.text === cause.text ) === index )
-            .map( ( cause ) => this.#codeManager.wrap( { 'code': 'GST-W011', 'values': { target }, cause } ).entry )
-        return { notes }
-    }
-
-
     async gradingFinalize( { target, gradingDataDir, gradingExportDir, targetGrade } ) {
         const { status: s1, errors: e1, context } = await this
             .#openBare( { target, gradingDataDir, 'exportDir': gradingExportDir, 'command': 'finalize' } )
@@ -152,6 +144,14 @@ class GradingStatus {
         const { entry } = this.#codeManager
             .entry( { 'code': 'GST-S017', 'values': { target, 'count': defects.length } } )
         return { 'result': { 'codes': [ entry ], 'count': defects.length, defects, 'status': true, target } }
+    }
+
+
+    #notes( { causes, target } ) {
+        const notes = causes
+            .filter( ( cause, index, all ) => all.findIndex( ( other ) => other.text === cause.text ) === index )
+            .map( ( cause ) => this.#codeManager.wrap( { 'code': 'GST-W011', 'values': { target }, cause } ).entry )
+        return { notes }
     }
 
 

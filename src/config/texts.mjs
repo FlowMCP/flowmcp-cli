@@ -20,8 +20,8 @@ const texts = {
         'librariesOk': { 'text': 'all requiredLibraries load from allowed-libraries' },
         'listsFailed': { 'text': '{count} issue(s); see items.' },
         'listsOk': { 'text': 'all declared shared lists resolve non-empty' },
-        'loadFailed': { 'text': 'schemas could not be listed: {reason}' },
         'loaded': { 'text': '{count} schema(s) loaded from {folders} folder(s), {failed} failed; see items.' },
+        'loadFailed': { 'text': 'schemas could not be listed: {reason}' },
         'rebuildHint': { 'text': 'Rebuild the native libraries that do not load: npm rebuild {libraries}' },
         'version': { 'text': '{cli}' }
     },

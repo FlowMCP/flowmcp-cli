@@ -143,50 +143,6 @@ class Workflow {
     }
 
 
-    async #measure( { benchmark, state, redactor } ) {
-        const verification = state[ 'verification' ]
-        const run = {
-            'runId': state[ 'runId' ], 'session': verification[ 'sessionId' ], 'valid': verification[ 'valid' ] === true,
-            'costUsd': state[ 'costUsd' ], 'seconds': Math.round( ( Date.parse( state[ 'finishedAt' ] ) - Date.parse( state[ 'createdAt' ] ) ) / 1000 ),
-            'startedAt': state[ 'createdAt' ], 'finishedAt': state[ 'finishedAt' ]
-        }
-        const { value: raw } = redactor
-            .value( { 'value': state[ 'result' ][ 'output' ] } )
-        const { status, errors, finding, plan } = await this.#measurement
-            .prepare( { benchmark, raw, run, 'measurementName': null, 'now': new Date( state[ 'finishedAt' ] ) } )
-        if( status === false ) { return this.#measureFailed( { errors, finding } ) }
-        const { status: s2, errors: e2, finding: f2, written } = this.#measurement
-            .write( { plan } )
-        if( s2 === false ) { return this.#measureFailed( { 'errors': e2, 'finding': f2 } ) }
-        const { counts } = Measurement
-            .counts( { 'output': plan.output } )
-        if( counts === true ) {
-            const { entry } = Measurement
-                .seriesEntry( { 'output': plan.output, 'name': plan.name } )
-            const { status: s3, errors: e3, finding: f3 } = this.#measurement
-                .writeSeries( { 'base': plan.base, 'version': plan.version, 'entries': [ entry ], 'replace': false } )
-            if( s3 === false ) { return this.#measureFailed( { 'errors': e3, 'finding': f3 } ) }
-        }
-        const measurement = { 'ref': benchmark.ref, 'version': benchmark.version, 'name': written.name, 'folder': written.folder, 'page': written.page, 'inSeries': counts }
-        return { 'status': true, 'entry': null, measurement }
-    }
-
-
-    #measureFailed( { errors, finding } ) {
-        const entry = finding === null ? errors[ 0 ] : this.#codeManager.entry( finding ).entry
-        return { 'status': false, entry, 'measurement': null }
-    }
-
-
-    #measurementNotes( { state } ) {
-        if( Object.hasOwn( state, 'measurement' ) === false ) { return { 'notes': [] } }
-        const measurement = state[ 'measurement' ]
-        const { entry } = this.#codeManager
-            .entry( { 'code': 'BEN-S013', 'values': { 'ref': measurement[ 'ref' ], 'folder': measurement[ 'folder' ], 'page': measurement[ 'page' ] } } )
-        return { 'notes': [ entry ] }
-    }
-
-
     async watch( { runId, next } ) {
         const { status, failed } = this.#setup()
         if( status === false ) { return failed }
@@ -495,6 +451,50 @@ class Workflow {
             .map( ( item ) => item.note )
             .filter( ( note ) => note !== null )
         return this.#success( { 'code': 'BEN-S014', 'values': { 'ref': benchmark.ref, 'version': benchmark.version, written, 'kept': keptRead.length }, notes, 'payload': { 'ref': benchmark.ref, 'version': benchmark.version, written, 'kept': keptRead.length, 'series': entries.length } } )
+    }
+
+
+    async #measure( { benchmark, state, redactor } ) {
+        const verification = state[ 'verification' ]
+        const run = {
+            'runId': state[ 'runId' ], 'session': verification[ 'sessionId' ], 'valid': verification[ 'valid' ] === true,
+            'costUsd': state[ 'costUsd' ], 'seconds': Math.round( ( Date.parse( state[ 'finishedAt' ] ) - Date.parse( state[ 'createdAt' ] ) ) / 1000 ),
+            'startedAt': state[ 'createdAt' ], 'finishedAt': state[ 'finishedAt' ]
+        }
+        const { value: raw } = redactor
+            .value( { 'value': state[ 'result' ][ 'output' ] } )
+        const { status, errors, finding, plan } = await this.#measurement
+            .prepare( { benchmark, raw, run, 'measurementName': null, 'now': new Date( state[ 'finishedAt' ] ) } )
+        if( status === false ) { return this.#measureFailed( { errors, finding } ) }
+        const { status: s2, errors: e2, finding: f2, written } = this.#measurement
+            .write( { plan } )
+        if( s2 === false ) { return this.#measureFailed( { 'errors': e2, 'finding': f2 } ) }
+        const { counts } = Measurement
+            .counts( { 'output': plan.output } )
+        if( counts === true ) {
+            const { entry } = Measurement
+                .seriesEntry( { 'output': plan.output, 'name': plan.name } )
+            const { status: s3, errors: e3, finding: f3 } = this.#measurement
+                .writeSeries( { 'base': plan.base, 'version': plan.version, 'entries': [ entry ], 'replace': false } )
+            if( s3 === false ) { return this.#measureFailed( { 'errors': e3, 'finding': f3 } ) }
+        }
+        const measurement = { 'ref': benchmark.ref, 'version': benchmark.version, 'name': written.name, 'folder': written.folder, 'page': written.page, 'inSeries': counts }
+        return { 'status': true, 'entry': null, measurement }
+    }
+
+
+    #measureFailed( { errors, finding } ) {
+        const entry = finding === null ? errors[ 0 ] : this.#codeManager.entry( finding ).entry
+        return { 'status': false, entry, 'measurement': null }
+    }
+
+
+    #measurementNotes( { state } ) {
+        if( Object.hasOwn( state, 'measurement' ) === false ) { return { 'notes': [] } }
+        const measurement = state[ 'measurement' ]
+        const { entry } = this.#codeManager
+            .entry( { 'code': 'BEN-S013', 'values': { 'ref': measurement[ 'ref' ], 'folder': measurement[ 'folder' ], 'page': measurement[ 'page' ] } } )
+        return { 'notes': [ entry ] }
     }
 
 

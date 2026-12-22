@@ -336,14 +336,14 @@ const handlerConfig = {
                 .cancel( { runId } )
             return { result, 'summary': null, 'text': null }
         },
-        'workflow rebuild': async ( { args: { benchmarkRef }, modules: { workflow } } ) => {
-            const { result } = await workflow
-                .rebuild( { benchmarkRef } )
-            return { result, 'summary': null, 'text': null }
-        },
         'workflow list': async ( { modules: { workflow } } ) => {
             const { result } = await workflow
                 .list()
+            return { result, 'summary': null, 'text': null }
+        },
+        'workflow rebuild': async ( { args: { benchmarkRef }, modules: { workflow } } ) => {
+            const { result } = await workflow
+                .rebuild( { benchmarkRef } )
             return { result, 'summary': null, 'text': null }
         },
         'workflow result': async ( { args: { runId }, modules: { workflow } } ) => {

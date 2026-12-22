@@ -3,6 +3,7 @@ const commandConfig = {
         'alias':               { 'default': null, 'description': 'List alias.', 'example': null, 'hint': null, 'required': true, 'type': 'string', 'variadic': false },
         'answerJson':          { 'default': null, 'description': 'Answer as JSON (object for a task, quoted string for a question).', 'example': null, 'hint': null, 'required': true, 'type': 'json', 'variadic': false },
         'backupFile':          { 'default': null, 'description': 'Backup file.', 'example': null, 'hint': null, 'required': true, 'type': 'path', 'variadic': false },
+        'benchmarkRef':        { 'default': null, 'description': 'Benchmark as benchmark:[<source>:]<namespace>/<name>.', 'example': null, 'hint': null, 'required': true, 'type': 'workflowRef', 'variadic': false },
         'catalogDir':          { 'default': null, 'description': 'Catalog folder.', 'example': null, 'hint': null, 'required': true, 'type': 'path', 'variadic': false },
         'gradingNamespace':    { 'default': null, 'description': 'Namespace.', 'example': null, 'hint': null, 'required': true, 'type': 'string', 'variadic': false },
         'gradingReloadTarget': { 'default': null, 'description': 'Namespace or namespace/schema.', 'example': null, 'hint': null, 'required': true, 'type': 'string', 'variadic': false },
@@ -32,7 +33,6 @@ const commandConfig = {
         'submitId':            { 'default': null, 'description': 'Task id or action id of a question.', 'example': null, 'hint': null, 'required': true, 'type': 'submitId', 'variadic': false },
         'taskId':              { 'default': null, 'description': 'Task id.', 'example': null, 'hint': null, 'required': true, 'type': 'workflowId', 'variadic': false },
         'toolName':            { 'default': null, 'description': 'Tool id.', 'example': null, 'hint': null, 'required': true, 'type': 'toolId', 'variadic': false },
-        'benchmarkRef':        { 'default': null, 'description': 'Benchmark as benchmark:[<source>:]<namespace>/<name>.', 'example': null, 'hint': null, 'required': true, 'type': 'workflowRef', 'variadic': false },
         'workflowRef':         { 'default': null, 'description': 'Benchmark as benchmark:[<source>:]<namespace>/<name>, or login:<name>.', 'example': null, 'hint': null, 'required': true, 'type': 'workflowRef', 'variadic': false }
     },
 
@@ -63,8 +63,8 @@ const commandConfig = {
         'basis':          { 'default': 'flowmcp', 'description': 'Name of the hidden folder for resource databases (.<basis>/resources).', 'short': null, 'type': 'folderName' },
         'consume-scores': { 'default': null, 'description': 'Stage 3: read one scores payload back.', 'short': null, 'type': 'path' },
         'dry-run':        { 'default': false, 'description': 'Show the changes without applying them.', 'short': null, 'type': 'boolean' },
-        'env-path':       { 'default': null, 'description': 'Path of an existing .env file; without it the standard place is used.', 'short': null, 'type': 'path' },
         'emit-prompts':   { 'default': false, 'description': 'Stage 1: emit one handoff for a grading sub-agent.', 'short': null, 'type': 'boolean' },
+        'env-path':       { 'default': null, 'description': 'Path of an existing .env file; without it the standard place is used.', 'short': null, 'type': 'path' },
         'export-dir':     { 'default': null, 'description': 'Export folder for this call (else config, then <island>/_exports).', 'short': null, 'type': 'path' },
         'fix-template':   { 'default': false, 'description': 'Print a template with the missing keys.', 'short': null, 'type': 'boolean' },
         'force':          { 'default': false, 'description': 'Grading: fetch the test data again. Workflow resume: accept a new session; the run stays unverified.', 'short': null, 'type': 'boolean' },

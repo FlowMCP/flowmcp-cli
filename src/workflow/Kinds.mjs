@@ -169,6 +169,20 @@ class Kinds {
     }
 
 
+    static waitFinding( { waited, step, actionId, context } ) {
+        const findings = {
+            'cancelled': { 'code': 'WFL-E026', 'values': { 'runId': context.runId } },
+            'done': null,
+            'overrun': { 'code': 'WFL-E025', 'values': { 'minutes': context.definition[ 'header' ][ 'limits' ][ 'runMinutes' ] } },
+            'timeout': { 'code': 'WFL-E024', 'values': { step, actionId } }
+        }
+        if( waited.status === 'done' && waited.value !== null && waited.value[ 'late' ] === true ) {
+            return { 'finding': { 'code': 'WFL-E024', 'values': { step, actionId } } }
+        }
+        return { 'finding': findings[ waited.status ] }
+    }
+
+
     static async #subagentTick( { context, tasks, parallel } ) {
         const now = context.now()
         tasks
@@ -234,20 +248,6 @@ class Kinds {
         const agreed = Object.keys( counts ).length === 1
         const majority = top[ 1 ] * 2 > values.length ? JSON.parse( top[ 0 ] ) : null
         return { agreed, majority }
-    }
-
-
-    static waitFinding( { waited, step, actionId, context } ) {
-        const findings = {
-            'cancelled': { 'code': 'WFL-E026', 'values': { 'runId': context.runId } },
-            'done': null,
-            'overrun': { 'code': 'WFL-E025', 'values': { 'minutes': context.definition[ 'header' ][ 'limits' ][ 'runMinutes' ] } },
-            'timeout': { 'code': 'WFL-E024', 'values': { step, actionId } }
-        }
-        if( waited.status === 'done' && waited.value !== null && waited.value[ 'late' ] === true ) {
-            return { 'finding': { 'code': 'WFL-E024', 'values': { step, actionId } } }
-        }
-        return { 'finding': findings[ waited.status ] }
     }
 
 

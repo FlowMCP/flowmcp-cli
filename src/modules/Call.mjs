@@ -112,17 +112,6 @@ class Call {
     }
 
 
-    #answered( { content, messages, notes, toolName, extra } ) {
-        const fromSchema = messages
-            .map( ( message ) => this.#codeManager.entry( { 'code': 'CAL-I018', 'values': { 'tool': toolName, 'message': String( message ) } } ).entry )
-        const { entry } = this.#codeManager
-            .entry( { 'code': 'CAL-S019', 'values': { 'tool': toolName } } )
-        const result = Object
-            .assign( { 'codes': fromSchema.concat( notes, [ entry ] ), content, 'status': true, toolName }, extra )
-        return { result }
-    }
-
-
     async toolExample( { toolName } ) {
         const { status: s1, name, source } = this
             .#target( { toolName } )
@@ -145,6 +134,17 @@ class Call {
             .fromEntries( pairs )
         const description = typeof main[ 'tools' ][ routeName ][ 'description' ] === 'string' ? main[ 'tools' ][ routeName ][ 'description' ] : ''
         return { 'example': { description, params, parameters } }
+    }
+
+
+    #answered( { content, messages, notes, toolName, extra } ) {
+        const fromSchema = messages
+            .map( ( message ) => this.#codeManager.entry( { 'code': 'CAL-I018', 'values': { 'tool': toolName, 'message': String( message ) } } ).entry )
+        const { entry } = this.#codeManager
+            .entry( { 'code': 'CAL-S019', 'values': { 'tool': toolName } } )
+        const result = Object
+            .assign( { 'codes': fromSchema.concat( notes, [ entry ] ), content, 'status': true, toolName }, extra )
+        return { result }
     }
 
 

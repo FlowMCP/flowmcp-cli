@@ -37,7 +37,7 @@ const appConfig = {
         'loginRunLog':   { 'format': 'text', 'location': 'loginData', 'update': true, 'backup': false, 'pattern': '^[a-z][a-z0-9-]*/runs/wf-[0-9]{8}-[0-9]{3}/progress\\.log$', 'remove': false },
         'loginRunState': { 'format': 'json', 'location': 'loginData', 'update': true, 'backup': false, 'pattern': '^[a-z][a-z0-9-]*/runs/wf-[0-9]{8}-[0-9]{3}/(state|result|steps/[0-9]{2}-[a-z][A-Za-z0-9]*)\\.json$', 'remove': false }
     },
-    'requestTimeout': { 'setting': 'requestTimeoutMs', 'default': 60000 },
+    'requestTimeout': { 'default': 60000, 'setting': 'requestTimeoutMs' },
     'settings': {
         'allowedLibrariesPath': { 'file': 'globalConfig', 'type': 'string' },
         'defaultGroup':         { 'file': 'localConfig', 'type': 'string' },
@@ -48,8 +48,8 @@ const appConfig = {
         'gradingDataDir':       { 'file': 'globalConfig', 'type': 'string' },
         'gradingExportDir':     { 'file': 'globalConfig', 'type': 'string' },
         'groups':               { 'file': 'localConfig', 'type': 'object' },
-        'requestTimeoutMs':     { 'file': 'globalConfig', 'type': 'number' },
         'initialized':          { 'file': 'globalConfig', 'type': 'string' },
+        'requestTimeoutMs':     { 'file': 'globalConfig', 'type': 'number' },
         'root':                 { 'file': 'localConfig', 'type': 'string' },
         'schemaFolders':        { 'file': 'globalConfig', 'type': 'array' },
         'schemasDir':           { 'file': 'localConfig', 'type': 'string' },

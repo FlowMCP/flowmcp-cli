@@ -428,23 +428,6 @@ class EnvironmentManager {
     }
 
 
-    #databasePath( { definition, schemaDir, basis } ) {
-        const database = definition[ 'database' ]
-        if( typeof database === 'string' && database.length > 0 ) {
-            if( isAbsolute( database ) ) { return { 'path': database } }
-            if( database.startsWith( '~/' ) ) { return { 'path': join( this.#system.home, database.slice( 2 ) ) } }
-            return { 'path': resolve( this.#system.cwd, database ) }
-        }
-        const name = definition[ 'name' ]
-        if( typeof name !== 'string' || EnvironmentManager.#resourceName.test( name ) === false ) { return { 'path': null } }
-        const origin = definition[ 'origin' ]
-        if( origin === 'inline' ) { return { 'path': typeof schemaDir === 'string' && isAbsolute( schemaDir ) ? join( schemaDir, 'resources', name ) : null } }
-        if( origin === 'project' ) { return { 'path': join( this.#system.cwd, `.${ basis }`, 'resources', name ) } }
-        if( origin === 'global' ) { return { 'path': join( this.#system.home, `.${ basis }`, 'resources', name ) } }
-        return { 'path': null }
-    }
-
-
     createResource( { origin, name, basis, bytes } ) {
         const { status: s1, errors: e1, path } = this
             .resourceTarget( { origin, name, basis } )
@@ -743,6 +726,23 @@ class EnvironmentManager {
             return { 'status': false, 'errors': [ entry ], 'path': null, 'action': null, backup }
         }
         return { 'status': true, 'errors': [], path, action, backup }
+    }
+
+
+    #databasePath( { definition, schemaDir, basis } ) {
+        const database = definition[ 'database' ]
+        if( typeof database === 'string' && database.length > 0 ) {
+            if( isAbsolute( database ) ) { return { 'path': database } }
+            if( database.startsWith( '~/' ) ) { return { 'path': join( this.#system.home, database.slice( 2 ) ) } }
+            return { 'path': resolve( this.#system.cwd, database ) }
+        }
+        const name = definition[ 'name' ]
+        if( typeof name !== 'string' || EnvironmentManager.#resourceName.test( name ) === false ) { return { 'path': null } }
+        const origin = definition[ 'origin' ]
+        if( origin === 'inline' ) { return { 'path': typeof schemaDir === 'string' && isAbsolute( schemaDir ) ? join( schemaDir, 'resources', name ) : null } }
+        if( origin === 'project' ) { return { 'path': join( this.#system.cwd, `.${ basis }`, 'resources', name ) } }
+        if( origin === 'global' ) { return { 'path': join( this.#system.home, `.${ basis }`, 'resources', name ) } }
+        return { 'path': null }
     }
 
 
