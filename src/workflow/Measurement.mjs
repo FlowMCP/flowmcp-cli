@@ -35,8 +35,10 @@ class Measurement {
             .readSeries( { base } )
         if( s2 === false ) { return { 'status': false, 'errors': e2, 'finding': f2, 'plan': null } }
         const versionSeries = Object.hasOwn( series[ 'versions' ], benchmark.version ) ? series[ 'versions' ][ benchmark.version ] : []
+        const { history } = this
+            .readHistory( { base } )
         const { status: s3, finding: f3, scored: charts } = await Measurement
-            .#call( { benchmark, 'part': 'convert', 'handler': benchmark.convert, 'args': { output, 'series': versionSeries }, 'key': 'charts' } )
+            .#call( { benchmark, 'part': 'convert', 'handler': benchmark.convert, 'args': { output, 'series': versionSeries, history }, 'key': 'charts' } )
         if( s3 === false ) { return Measurement.#refused( { 'finding': f3 } ) }
         const chartPattern = new RegExp( workflowConfig[ 'benchmark' ][ 'chartIdPattern' ] )
         const chartsValid = charts !== null && typeof charts === 'object' && Array.isArray( charts ) === false
@@ -130,6 +132,45 @@ class Measurement {
         const { status: written, errors: writeErrors } = this.#environmentManager
             .write( { 'profile': 'benchmarkSeries', 'file': `${ base }/series.json`, 'content': { 'benchmark': base, versions } } )
         return { 'status': written, 'errors': writeErrors, 'finding': null }
+    }
+
+
+    readHistory( { base } ) {
+        const { status, files } = this.#environmentManager
+            .list( { 'profile': 'benchmarkOutput', 'folder': null } )
+        if( status === false ) { return { 'history': null } }
+        const history = files
+            .map( ( file ) => file.name )
+            .filter( ( name ) => name.startsWith( `${ base }/` ) && name.endsWith( '/output.json' ) && name.split( '/' ).length === 5 )
+            .sort()
+            .map( ( name ) => {
+                const [ , , version, measurement ] = name.split( '/' )
+                const { status: read, content } = this.#environmentManager
+                    .read( { 'profile': 'benchmarkOutput', 'file': name } )
+                const output = read === true && Measurement.isOutput( { 'output': content } ).found === true ? content : null
+                return Measurement.headerOf( { output, version, measurement } ).header
+            } )
+        return { history }
+    }
+
+
+    static headerOf( { output, version, measurement } ) {
+        const isObject = ( item ) => item !== null && typeof item === 'object' && Array.isArray( item ) === false
+        const empty = { version, measurement, 'readable': false, 'runId': null, 'type': null, 'occasion': null, 'finishedAt': null, 'hash': null, 'valid': null, 'score': null, 'releasable': null, 'below': null }
+        if( isObject( output ) === false ) { return { 'header': empty } }
+        const run = output[ 'run' ]
+        const total = isObject( output[ 'total' ] ) ? output[ 'total' ] : {}
+        const subject = isObject( output[ 'subject' ] ) ? output[ 'subject' ] : {}
+        const metrics = Array.isArray( output[ 'metrics' ] ) ? output[ 'metrics' ] : []
+        const textOrNull = ( value ) => ( typeof value === 'string' ? value : null )
+        const header = {
+            version, measurement, 'readable': true,
+            'runId': textOrNull( run[ 'runId' ] ), 'type': textOrNull( output[ 'measurement' ][ 'type' ] ), 'occasion': textOrNull( output[ 'measurement' ][ 'occasion' ] ),
+            'finishedAt': textOrNull( run[ 'finishedAt' ] ), 'hash': textOrNull( subject[ 'hash' ] ), 'valid': run[ 'valid' ] === true,
+            'score': typeof total[ 'score' ] === 'number' ? total[ 'score' ] : null, 'releasable': typeof total[ 'releasable' ] === 'boolean' ? total[ 'releasable' ] : null,
+            'below': metrics.filter( ( metric ) => isObject( metric ) && metric[ 'below' ] === true ).length
+        }
+        return { header }
     }
 
 

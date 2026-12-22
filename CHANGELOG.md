@@ -33,6 +33,9 @@ All notable changes to `flowmcp-cli` are documented here.
   an existing folder. Valid final measurements are listed in `series.json`. Stored tokens in the
   raw output are redacted first; handlers may be `async`. A run that failed only in its
   measurement is measured again with `workflow resume <runId> --from next`.
+- **Score header.** The converter of a benchmark also receives `history`: one header of the same
+  shape for every stored measurement of every version (version, type, run, time, commit,
+  validity, score, releasable, metrics below threshold), so a report can show all runs together.
 - `workflow rebuild <benchmarkRef>` scores every stored measurement again with the current
   version; `skill show benchmark:<namespace>/<name>[/<skill>]` shows the skills of a benchmark.
 - An expectation field may be `nullable: true`.

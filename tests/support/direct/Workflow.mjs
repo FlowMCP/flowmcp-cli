@@ -883,13 +883,21 @@ const calls = {
         ] } )
     },
     'workflowMeasurementRules': async () => {
-        const store = { 'exists': false, 'read': { 'status': true, 'errors': [], 'content': { 'benchmark': 'sample/unit', 'versions': { '0.1.0': [ { 'measurement': 'old' } ] } } } }
+        const oldOutput = { 'run': { 'runId': 'wf-20261130-001', 'finishedAt': '2026-11-30T10:00:00Z', 'valid': true }, 'measurement': { 'type': 'calibration', 'occasion': 'phase' }, 'subject': { 'hash': 'def5678' }, 'total': { 'score': 3.5, 'releasable': false }, 'metrics': [ { 'below': true }, { 'below': false } ] }
+        const store = {
+            'exists': false,
+            'read': { 'status': true, 'errors': [], 'content': { 'benchmark': 'sample/unit', 'versions': { '0.1.0': [ { 'measurement': 'old' } ] } } },
+            'list': { 'status': true, 'errors': [], 'files': [ { 'name': 'sample/unit/0.1.0/old/output.json' }, { 'name': 'sample/unit/0.0.9/bad/output.json' }, { 'name': 'sample/other/0.1.0/foreign/output.json' }, { 'name': 'sample/unit/0.1.0/old/chartdata/total.json' } ] },
+            'outputs': { 'sample/unit/0.1.0/old/output.json': { 'status': true, 'errors': [], 'content': oldOutput }, 'sample/unit/0.0.9/bad/output.json': { 'status': true, 'errors': [], 'content': { 'run': 'broken' } } }
+        }
         const environmentManager = {
             'location': () => ( { 'path': 'sample-grading/benchmarks' } ),
             'exists': () => ( { 'exists': store.exists } ),
-            'read': () => store.read,
+            'read': ( { file } ) => ( file.endsWith( 'output.json' ) ? store.outputs[ file ] : store.read ),
+            'list': () => store.list,
             'display': ( { path } ) => ( { 'text': path } )
         }
+        const histories = []
         const measurement = new Measurement( { environmentManager } )
         const scored = { 'metrics': [], 'chapters': [], 'goals': [], 'total': {} }
         const loose = { 'type': 'object', 'properties': {}, 'required': [] }
@@ -925,6 +933,14 @@ const calls = {
         const emptyPage = await prepare( { 'benchmark': sample( { 'score': good.score, 'convert': good.convert, 'render': () => ( { 'html': '' } ) } ), 'value': raw } )
         const asyncHandlers = await prepare( { 'benchmark': sample( { 'score': async () => ( { 'output': scored } ), 'convert': async () => ( { 'charts': { 'total': [] } } ), 'render': async () => ( { 'html': '<p>async</p>' } ) } ), 'value': raw } )
         const fresh = await prepare( { 'benchmark': good, 'value': raw } )
+        const recording = sample( { 'score': good.score, 'convert': ( { history } ) => { histories.push( history ); return { 'charts': { 'total': {} } } }, 'render': good.render } )
+        await prepare( { 'benchmark': recording, 'value': raw } )
+        store.list = { 'status': false, 'errors': [ { 'code': 'FMC:R-CLI:ENV-E019' } ], 'files': [] }
+        await prepare( { 'benchmark': recording, 'value': raw } )
+        store.list = { 'status': true, 'errors': [], 'files': [] }
+        const [ history, unlisted ] = histories
+        const oldHeader = history === undefined ? null : history.find( ( item ) => item.measurement === 'old' )
+        const badHeader = history === undefined ? null : history.find( ( item ) => item.measurement === 'bad' )
         store.exists = true
         const withSeries = await prepare( { 'benchmark': good, 'value': raw } )
         store.read = { 'status': true, 'errors': [], 'content': { 'benchmark': 'sample/other', 'versions': {} } }
@@ -950,6 +966,9 @@ const calls = {
             [ asyncHandlers.status === true && asyncHandlers.plan.html === '<p>async</p>', `async handlers: ${ reasonOf( asyncHandlers ) }` ],
             [ fresh.status === true && fresh.plan.name === '20261201-abc1234-final' && fresh.plan.folder === 'sample/unit/0.1.0/20261201-abc1234-final', `fresh: ${ JSON.stringify( fresh.plan === null ? fresh : fresh.plan.folder ) }` ],
             [ withSeries.status === true && withSeries.plan.series.versions[ '0.1.0' ].length === 1, 'the series of the version is read' ],
+            [ Array.isArray( history ) && history.length === 2 && oldHeader !== null && oldHeader.readable === true && oldHeader.version === '0.1.0' && oldHeader.type === 'calibration' && oldHeader.score === 3.5 && oldHeader.below === 1 && oldHeader.hash === 'def5678' && oldHeader.finishedAt === '2026-11-30T10:00:00Z', `history of every version: ${ JSON.stringify( history ) }` ],
+            [ badHeader !== null && badHeader.readable === false && badHeader.score === null && badHeader.version === '0.0.9', `unreadable output in the history: ${ JSON.stringify( badHeader ) }` ],
+            [ unlisted === null, `history when the folder cannot be listed: ${ JSON.stringify( unlisted ) }` ],
             [ otherSeries.finding !== null && otherSeries.finding.code === 'BEN-E017' && badEntries.finding !== null && badEntries.finding.code === 'BEN-E017', `series of another shape: ${ JSON.stringify( [ otherSeries.finding, badEntries.finding ] ) }` ],
             [ badWrite.status === false && badWrite.finding.code === 'BEN-E017', `write over a broken series: ${ JSON.stringify( badWrite ) }` ],
             [ seriesBroken.status === false && seriesBroken.errors.length === 1 && seriesBroken.finding === null, `series unreadable: ${ JSON.stringify( seriesBroken ) }` ],
