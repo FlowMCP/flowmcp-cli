@@ -67,8 +67,41 @@ class Session {
         const models = Array
             .from( new Set( messages.map( ( message ) => message[ 'model' ] ).filter( ( model ) => typeof model === 'string' ) ) )
             .sort()
-        const usage = { 'inputTokens': sum( 'input_tokens' ), 'outputTokens': sum( 'output_tokens' ), 'cacheReadTokens': sum( 'cache_read_input_tokens' ), 'cacheWriteTokens': sum( 'cache_creation_input_tokens' ), models }
+        const contexts = messages
+            .map( ( message ) => Session.#contextOf( { 'usage': message[ 'usage' ] } ).context )
+        const startContext = contexts.length === 0 ? 0 : contexts[ 0 ]
+        const endContext = contexts.length === 0 ? 0 : contexts[ contexts.length - 1 ]
+        const usage = { 'inputTokens': sum( 'input_tokens' ), 'outputTokens': sum( 'output_tokens' ), 'cacheReadTokens': sum( 'cache_read_input_tokens' ), 'cacheWriteTokens': sum( 'cache_creation_input_tokens' ), models, 'turns': messages.length, startContext, endContext }
         return { usage }
+    }
+
+
+    static commandsOf( { text, from, to, limit } ) {
+        const isObject = ( value ) => value !== null && typeof value === 'object'
+        const seen = new Set()
+        const all = text
+            .split( '\n' )
+            .filter( ( line ) => line.length > 0 )
+            .map( ( line ) => Session.#parse( { line } ).value )
+            .filter( ( value ) => isObject( value ) && value[ 'type' ] === 'assistant' && value[ 'isSidechain' ] !== true && isObject( value[ 'message' ] ) && Array.isArray( value[ 'message' ][ 'content' ] ) && typeof value[ 'timestamp' ] === 'string' )
+            .flatMap( ( value ) => value[ 'message' ][ 'content' ]
+                .filter( ( part ) => isObject( part ) && part[ 'type' ] === 'tool_use' && typeof part[ 'id' ] === 'string' )
+                .map( ( part ) => ( { 'id': part[ 'id' ], 'at': value[ 'timestamp' ], 'tool': String( part[ 'name' ] ), 'context': isObject( value[ 'message' ][ 'usage' ] ) ? Session.#contextOf( { 'usage': value[ 'message' ][ 'usage' ] } ).context : null } ) ) )
+            .filter( ( row ) => {
+                if( seen.has( row.id ) ) { return false }
+                seen.add( row.id )
+                return true
+            } )
+            .map( ( row, index ) => ( { 'number': index + 1, 'at': row.at, 'tool': row.tool, 'context': row.context } ) )
+        const startAt = Date.parse( from )
+        const endAt = Date.parse( to )
+        const before = all
+            .filter( ( row ) => Date.parse( row.at ) < startAt )
+        const inside = all
+            .filter( ( row ) => Date.parse( row.at ) >= startAt && Date.parse( row.at ) <= endAt )
+        const atStart = before.length === 0 ? null : before[ before.length - 1 ]
+        const commands = { 'before': before.length, 'contextAtStart': atStart === null ? null : atStart.context, 'during': inside.length, 'shown': inside.slice( 0, limit ) }
+        return { commands }
     }
 
 
@@ -131,6 +164,13 @@ class Session {
         if( subagent === null ) { return { 'passed': false, 'detail': 'subagent file not found' } }
         const passed = subagent.text.includes( `workflow submit ${ runId } ${ callId }` )
         return { passed, 'detail': passed ? null : 'the submit command is not in the file of the subagent' }
+    }
+
+
+    static #contextOf( { usage } ) {
+        const count = ( field ) => ( typeof usage[ field ] === 'number' ? usage[ field ] : 0 )
+        const context = count( 'input_tokens' ) + count( 'cache_read_input_tokens' ) + count( 'cache_creation_input_tokens' )
+        return { context }
     }
 
 

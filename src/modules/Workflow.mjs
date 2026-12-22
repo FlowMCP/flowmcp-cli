@@ -460,7 +460,7 @@ class Workflow {
         const verification = state[ 'verification' ]
         const run = {
             'runId': state[ 'runId' ], 'session': verification[ 'sessionId' ], 'valid': verification[ 'valid' ] === true,
-            'costUsd': state[ 'costUsd' ], 'agents': Object.hasOwn( state, 'usage' ) ? state[ 'usage' ] : null, 'steps': Workflow.#stepTimes( { state } ).steps, 'tasks': Workflow.#taskTimes( { state } ).tasks, 'verifiedAt': state[ 'verification' ][ 'atEnd' ] === null ? null : state[ 'verification' ][ 'atEnd' ][ 'at' ], 'seconds': Math.round( ( Date.parse( state[ 'finishedAt' ] ) - Date.parse( state[ 'createdAt' ] ) ) / 1000 ),
+            'costUsd': state[ 'costUsd' ], 'agents': Object.hasOwn( state, 'usage' ) ? state[ 'usage' ] : null, 'session': Object.hasOwn( state, 'commands' ) ? state[ 'commands' ] : null, 'steps': Workflow.#stepTimes( { state } ).steps, 'tasks': Workflow.#taskTimes( { state } ).tasks, 'verifiedAt': state[ 'verification' ][ 'atEnd' ] === null ? null : state[ 'verification' ][ 'atEnd' ][ 'at' ], 'seconds': Math.round( ( Date.parse( state[ 'finishedAt' ] ) - Date.parse( state[ 'createdAt' ] ) ) / 1000 ),
             'startedAt': state[ 'createdAt' ], 'finishedAt': state[ 'finishedAt' ]
         }
         const { value: raw } = redactor
@@ -675,7 +675,7 @@ class Workflow {
             'verification': Object.assign( { 'valid': verification[ 'required' ] ? true : null, 'atEnd': null, 'steps': {}, 'sessionChanges': [] }, verification ),
             'serverParams': { 'checkedAt': now, 'frozenAt': null, 'values': serverParams },
             'steps': definition[ 'steps' ].map( ( step ) => ( { 'id': step[ 'id' ], 'kind': step[ 'kind' ], 'status': 'pending', 'startedAt': null, 'finishedAt': null, 'cache': null, 'error': null } ) ),
-            'openActions': [], 'actionCount': 0, 'tasks': {}, 'costUsd': 0, 'usage': null,
+            'openActions': [], 'actionCount': 0, 'tasks': {}, 'costUsd': 0, 'usage': null, 'commands': null,
             'result': null, 'failure': null, 'resumes': [], 'redactions': { 'hits': 0, 'names': [] }, 'notes': []
         }
     }

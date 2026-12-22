@@ -8,6 +8,7 @@ import { Session } from './Session.mjs'
 
 
 class Engine {
+    static #commandLimit = 60
     #environmentManager
     #codeManager
     #definition
@@ -260,24 +261,28 @@ class Engine {
 
     #agentUsage() {
         const verification = this.#state[ 'verification' ]
-        const { status, subagents } = this.#environmentManager
+        const { status, main, subagents } = this.#environmentManager
             .sessionFiles( { 'folder': verification[ 'sessionFolder' ], 'sessionId': verification[ 'sessionId' ] } )
-        if( status === false ) { return { 'usage': null } }
+        if( status === false ) { return { 'usage': null, 'commands': null } }
         const prefix = workflowConfig[ 'taskPrefix' ]
         const rows = Object
             .values( this.#state[ 'tasks' ] )
-            .map( ( task ) => ( { 'step': task[ 'step' ], 'subagent': Session.subagentFor( { subagents, 'key': task[ 'key' ], prefix } ).subagent } ) )
+            .map( ( task ) => ( { 'callId': task[ 'callId' ], 'step': task[ 'step' ], 'subagent': Session.subagentFor( { subagents, 'key': task[ 'key' ], prefix } ).subagent } ) )
             .filter( ( row ) => row.subagent !== null )
-            .map( ( row ) => Object.assign( { 'step': row.step }, Session.usageOf( { 'text': row.subagent.text } ).usage ) )
+            .map( ( row ) => Object.assign( { 'callId': row.callId, 'step': row.step }, Session.usageOf( { 'text': row.subagent.text } ).usage ) )
+        const { commands } = Session
+            .commandsOf( { 'text': main.text, 'from': this.#state[ 'createdAt' ], 'to': this.#now().toISOString(), 'limit': Engine.#commandLimit } )
         const { total } = Engine
             .#usageTotal( { rows } )
         const stepIds = Array
             .from( new Set( rows.map( ( row ) => row.step ) ) )
         const steps = Object
             .fromEntries( stepIds.map( ( stepId ) => [ stepId, Engine.#usageTotal( { 'rows': rows.filter( ( row ) => row.step === stepId ) } ).total ] ) )
+        const tasks = rows
+            .map( ( row ) => ( { 'callId': row.callId, 'step': row.step, 'turns': row.turns, 'startContext': row.startContext, 'endContext': row.endContext, 'inputTokens': row.inputTokens, 'outputTokens': row.outputTokens, 'cacheReadTokens': row.cacheReadTokens, 'cacheWriteTokens': row.cacheWriteTokens } ) )
         const usage = Object
-            .assign( total, { steps } )
-        return { usage }
+            .assign( total, { steps, tasks } )
+        return { usage, commands }
     }
 
 
@@ -300,9 +305,10 @@ class Engine {
             verification[ 'atEnd' ] = { 'check': 'session-validated', 'status': passed ? 'passed' : 'failed', reasons, 'at': this.#now().toISOString() }
             verification[ 'valid' ] = passed && verification[ 'valid' ] !== false
             this.#line( { 'text': `VERIFY session-validated ${ passed ? 'passed' : 'failed' }` } )
-            const { usage } = this
+            const { usage, commands } = this
                 .#agentUsage()
             this.#state[ 'usage' ] = usage
+            this.#state[ 'commands' ] = commands
         }
         const resultStep = this.#definition[ 'result' ]
         const output = resultStep === null ? cache[ this.#definition[ 'steps' ][ this.#definition[ 'steps' ].length - 1 ][ 'id' ] ] : cache[ resultStep[ 'step' ] ]

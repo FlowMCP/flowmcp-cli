@@ -511,8 +511,21 @@ const calls = {
         ].join( '\n' )
         const { usage: counted } = Session
             .usageOf( { 'text': sample } )
+        const mainSample = [
+            JSON.stringify( { 'type': 'assistant', 'timestamp': '2026-12-01T10:00:00.000Z', 'message': { 'content': [ { 'type': 'tool_use', 'id': 'tool-1', 'name': 'Bash' } ], 'usage': { 'input_tokens': 5, 'cache_read_input_tokens': 1000 } } } ),
+            JSON.stringify( { 'type': 'assistant', 'timestamp': '2026-12-01T10:05:00.000Z', 'message': { 'content': [ { 'type': 'tool_use', 'id': 'tool-2', 'name': 'Bash' } ], 'usage': { 'input_tokens': 5, 'cache_read_input_tokens': 2000 } } } ),
+            JSON.stringify( { 'type': 'assistant', 'timestamp': '2026-12-01T10:05:00.000Z', 'message': { 'content': [ { 'type': 'tool_use', 'id': 'tool-2', 'name': 'Bash' } ] } } ),
+            JSON.stringify( { 'type': 'assistant', 'isSidechain': true, 'timestamp': '2026-12-01T10:06:00.000Z', 'message': { 'content': [ { 'type': 'tool_use', 'id': 'tool-9', 'name': 'Read' } ] } } ),
+            JSON.stringify( { 'type': 'assistant', 'timestamp': '2026-12-01T10:07:00.000Z', 'message': { 'content': [ { 'type': 'text', 'text': 'no tool' }, { 'type': 'tool_use', 'id': 'tool-3', 'name': 'Agent' } ], 'usage': { 'input_tokens': 1, 'cache_creation_input_tokens': 500, 'cache_read_input_tokens': 2000 } } } )
+        ].join( '\n' )
+        const { commands } = Session
+            .commandsOf( { 'text': mainSample, 'from': '2026-12-01T10:01:00.000Z', 'to': '2026-12-01T10:10:00.000Z', 'limit': 1 } )
+        const runCommands = stateOf( { home, runId } ).commands
         return verdict( { 'checks': [
-            [ usage !== null && usage.agents === 2 && typeof usage.inputTokens === 'number' && Object.values( usage.steps ).reduce( ( sum, step ) => sum + step.agents, 0 ) === 2, `agent usage of the run: ${ JSON.stringify( usage ) }` ],            [ timed, `tasks carry openedAt and submittedAt: ${ JSON.stringify( Object.values( tasks ).map( ( task ) => [ task.openedAt, task.submittedAt ] ) ) }` ],
+            [ usage !== null && usage.agents === 2 && typeof usage.inputTokens === 'number' && Object.values( usage.steps ).reduce( ( sum, step ) => sum + step.agents, 0 ) === 2, `agent usage of the run: ${ JSON.stringify( usage ) }` ],            [ counted.turns === 2 && counted.startContext === 130 && counted.endContext === 3, `turns and context of a session file: ${ JSON.stringify( counted ) }` ],
+            [ commands.before === 1 && commands.contextAtStart === 1005 && commands.during === 2 && commands.shown.length === 1 && commands.shown[ 0 ].number === 2 && commands.shown[ 0 ].context === 2005, `commands of the main session: ${ JSON.stringify( commands ) }` ],
+            [ runCommands !== null && typeof runCommands.before === 'number' && Array.isArray( runCommands.shown ) && usage.tasks.length === 2, `commands of the run: ${ JSON.stringify( runCommands ) }` ],
+            [ timed, `tasks carry openedAt and submittedAt: ${ JSON.stringify( Object.values( tasks ).map( ( task ) => [ task.openedAt, task.submittedAt ] ) ) }` ],
             [ counted.inputTokens === 13 && counted.outputTokens === 8 && counted.cacheReadTokens === 100 && counted.cacheWriteTokens === 20 && counted.models.join() === 'other-model,sample-model', `usage of a session file: ${ JSON.stringify( counted ) }` ],
             [ tasks.one.prompt.includes( 'as the first sample reader sees it' ) && tasks.two.prompt.includes( 'as sky itself sees it' ), `prompts per call: ${ JSON.stringify( [ tasks.one.prompt, tasks.two.prompt ] ) }` ],
             [ codes( noSession ) === 'WFL-E011', `no session: ${ codes( noSession ) }` ],
