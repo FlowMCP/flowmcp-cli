@@ -192,6 +192,7 @@ class Kinds {
                     .readInbox( { 'name': task.actionId } )
                 if( present === false ) { return }
                 task.status = 'submitted'
+                task.submittedAt = now.toISOString()
                 task.answer = content[ 'answer' ]
                 context.state[ 'tasks' ][ task.callId ] = task
                 context.recordChecks( { 'callId': task.callId, 'results': content[ 'checks' ] } )
@@ -211,7 +212,7 @@ class Kinds {
             .forEach( ( task ) => {
                 const deadline = new Date( now.getTime() + task.timeoutMinutes * 60000 ).toISOString()
                 const onOpen = ( { actionId } ) => {
-                    Object.assign( task, { 'status': 'open', actionId, deadline } )
+                    Object.assign( task, { 'status': 'open', actionId, deadline, 'openedAt': now.toISOString() } )
                     context.state[ 'tasks' ][ task.callId ] = task
                 }
                 context

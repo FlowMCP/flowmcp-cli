@@ -500,6 +500,9 @@ const calls = {
         const result = await run( [ 'workflow', 'result', runId ] )
         const tasks = stateOf( { home, runId } ).tasks
         const usage = stateOf( { home, runId } ).usage
+        const timed = Object
+            .values( tasks )
+            .every( ( task ) => typeof task.openedAt === 'string' && typeof task.submittedAt === 'string' && Date.parse( task.submittedAt ) >= Date.parse( task.openedAt ) )
         const sample = [
             JSON.stringify( { 'message': { 'id': 'msg-1', 'model': 'sample-model', 'usage': { 'input_tokens': 10, 'output_tokens': 5, 'cache_read_input_tokens': 100, 'cache_creation_input_tokens': 20 } } } ),
             JSON.stringify( { 'message': { 'id': 'msg-1', 'model': 'sample-model', 'usage': { 'input_tokens': 10, 'output_tokens': 7, 'cache_read_input_tokens': 100, 'cache_creation_input_tokens': 20 } } } ),
@@ -509,7 +512,8 @@ const calls = {
         const { usage: counted } = Session
             .usageOf( { 'text': sample } )
         return verdict( { 'checks': [
-            [ usage !== null && usage.agents === 2 && typeof usage.inputTokens === 'number' && Object.values( usage.steps ).reduce( ( sum, step ) => sum + step.agents, 0 ) === 2, `agent usage of the run: ${ JSON.stringify( usage ) }` ],            [ counted.inputTokens === 13 && counted.outputTokens === 8 && counted.cacheReadTokens === 100 && counted.cacheWriteTokens === 20 && counted.models.join() === 'other-model,sample-model', `usage of a session file: ${ JSON.stringify( counted ) }` ],
+            [ usage !== null && usage.agents === 2 && typeof usage.inputTokens === 'number' && Object.values( usage.steps ).reduce( ( sum, step ) => sum + step.agents, 0 ) === 2, `agent usage of the run: ${ JSON.stringify( usage ) }` ],            [ timed, `tasks carry openedAt and submittedAt: ${ JSON.stringify( Object.values( tasks ).map( ( task ) => [ task.openedAt, task.submittedAt ] ) ) }` ],
+            [ counted.inputTokens === 13 && counted.outputTokens === 8 && counted.cacheReadTokens === 100 && counted.cacheWriteTokens === 20 && counted.models.join() === 'other-model,sample-model', `usage of a session file: ${ JSON.stringify( counted ) }` ],
             [ tasks.one.prompt.includes( 'as the first sample reader sees it' ) && tasks.two.prompt.includes( 'as sky itself sees it' ), `prompts per call: ${ JSON.stringify( [ tasks.one.prompt, tasks.two.prompt ] ) }` ],
             [ codes( noSession ) === 'WFL-E011', `no session: ${ codes( noSession ) }` ],
             [ codes( wrongInput ) === 'WFL-E010', `wrong input: ${ codes( wrongInput ) }` ],
@@ -645,6 +649,7 @@ const calls = {
             [ files.includes( accessToken ) === false && files.includes( 'sample-client-secret-0001' ) === false, 'run files carry no secret' ],
             [ used.measurement !== null && readFileSync( join( gradingFolder, 'benchmarks', 'sample', 'tokens', '0.1.0', used.measurement.name, 'output.json' ), 'utf8' ).includes( '[redacted:SAMPLE_ACCESS_TOKEN]' ), 'the measurement carries the token only redacted' ],
             [ used.measurement !== null && JSON.parse( readFileSync( join( gradingFolder, 'benchmarks', 'sample', 'tokens', '0.1.0', used.measurement.name, 'output.json' ), 'utf8' ) ).run.steps.every( ( step ) => typeof step.id === 'string' && typeof step.seconds === 'number' ), 'the measurement carries every step with its seconds' ],
+            [ used.measurement !== null && Array.isArray( JSON.parse( readFileSync( join( gradingFolder, 'benchmarks', 'sample', 'tokens', '0.1.0', used.measurement.name, 'output.json' ), 'utf8' ) ).run.tasks ), 'the measurement carries the tasks of the run' ],
             [ workflows.logins.length === 1 && workflows.logins[ 0 ].ref === 'login:sample', `list: ${ JSON.stringify( workflows.logins ) }` ],
             [ codes( renewFails ) === 'TOK-E007', `renew refused: ${ codes( renewFails ) }` ]
         ] } )

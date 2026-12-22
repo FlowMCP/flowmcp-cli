@@ -1,5 +1,6 @@
 import { oauthConfig } from '../config/oauth.mjs'
 import { workflowConfig } from '../config/workflow.mjs'
+import { Defaults } from '../helpers/Defaults.mjs'
 import { Answer } from '../workflow/Answer.mjs'
 import { Benchmarks } from '../workflow/Benchmarks.mjs'
 import { Definition } from '../workflow/Definition.mjs'
@@ -14,6 +15,7 @@ import { Tokens } from '../workflow/Tokens.mjs'
 
 
 class Workflow {
+    static #taskTimeDefaults = { 'openedAt': null, 'submittedAt': null }
     static #terminal = [ 'cancelled', 'completed', 'failed' ]
     static #pauseCell = new Int32Array( new SharedArrayBuffer( 4 ) )
     #environmentManager
@@ -458,7 +460,7 @@ class Workflow {
         const verification = state[ 'verification' ]
         const run = {
             'runId': state[ 'runId' ], 'session': verification[ 'sessionId' ], 'valid': verification[ 'valid' ] === true,
-            'costUsd': state[ 'costUsd' ], 'agents': Object.hasOwn( state, 'usage' ) ? state[ 'usage' ] : null, 'steps': Workflow.#stepTimes( { state } ).steps, 'seconds': Math.round( ( Date.parse( state[ 'finishedAt' ] ) - Date.parse( state[ 'createdAt' ] ) ) / 1000 ),
+            'costUsd': state[ 'costUsd' ], 'agents': Object.hasOwn( state, 'usage' ) ? state[ 'usage' ] : null, 'steps': Workflow.#stepTimes( { state } ).steps, 'tasks': Workflow.#taskTimes( { state } ).tasks, 'verifiedAt': state[ 'verification' ][ 'atEnd' ] === null ? null : state[ 'verification' ][ 'atEnd' ][ 'at' ], 'seconds': Math.round( ( Date.parse( state[ 'finishedAt' ] ) - Date.parse( state[ 'createdAt' ] ) ) / 1000 ),
             'startedAt': state[ 'createdAt' ], 'finishedAt': state[ 'finishedAt' ]
         }
         const { value: raw } = redactor
@@ -949,6 +951,18 @@ class Workflow {
         const steps = state[ 'steps' ]
             .map( ( step ) => ( { 'id': step[ 'id' ], 'kind': step[ 'kind' ], 'status': step[ 'status' ], 'startedAt': step[ 'startedAt' ], 'finishedAt': step[ 'finishedAt' ], 'seconds': seconds( step[ 'startedAt' ], step[ 'finishedAt' ] ) } ) )
         return { steps }
+    }
+
+
+    static #taskTimes( { state } ) {
+        const tasks = Object
+            .values( state[ 'tasks' ] )
+            .map( ( task ) => {
+                const { openedAt, submittedAt } = Defaults
+                    .of( { 'source': task, 'defaults': Workflow.#taskTimeDefaults } )
+                return { 'callId': task[ 'callId' ], 'step': task[ 'step' ], 'status': task[ 'status' ], openedAt, submittedAt }
+            } )
+        return { tasks }
     }
 
 
