@@ -101,7 +101,7 @@ All notable changes to `flowmcp-cli` are documented here.
   and every step with kind, status, start, end and seconds as `run.steps`; every subagent task
   with `openedAt` and `submittedAt` as `run.tasks`, and the time of the session check as
   `run.verifiedAt`. Per subagent the run keeps turns, the context of the first request (what was
-  loaded at start) and of the last; `run.session` holds the commands of the main session during
+  loaded at start) and of the last; `run.commands` holds the commands of the main session during
   the run (number since the session start, tool, context at that moment; no command text), how
   many came before and the context when the run was started.
 - The flag codes `CMD-E006`, `CMD-E007`, `CMD-E013`, `CMD-E014` and `CMD-E023` carry an action
