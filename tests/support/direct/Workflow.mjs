@@ -509,8 +509,7 @@ const calls = {
         const { usage: counted } = Session
             .usageOf( { 'text': sample } )
         return verdict( { 'checks': [
-            [ usage !== null && usage.agents === 2 && typeof usage.inputTokens === 'number', `agent usage of the run: ${ JSON.stringify( usage ) }` ],
-            [ counted.inputTokens === 13 && counted.outputTokens === 8 && counted.cacheReadTokens === 100 && counted.cacheWriteTokens === 20 && counted.models.join() === 'other-model,sample-model', `usage of a session file: ${ JSON.stringify( counted ) }` ],
+            [ usage !== null && usage.agents === 2 && typeof usage.inputTokens === 'number' && Object.values( usage.steps ).reduce( ( sum, step ) => sum + step.agents, 0 ) === 2, `agent usage of the run: ${ JSON.stringify( usage ) }` ],            [ counted.inputTokens === 13 && counted.outputTokens === 8 && counted.cacheReadTokens === 100 && counted.cacheWriteTokens === 20 && counted.models.join() === 'other-model,sample-model', `usage of a session file: ${ JSON.stringify( counted ) }` ],
             [ tasks.one.prompt.includes( 'as the first sample reader sees it' ) && tasks.two.prompt.includes( 'as sky itself sees it' ), `prompts per call: ${ JSON.stringify( [ tasks.one.prompt, tasks.two.prompt ] ) }` ],
             [ codes( noSession ) === 'WFL-E011', `no session: ${ codes( noSession ) }` ],
             [ codes( wrongInput ) === 'WFL-E010', `wrong input: ${ codes( wrongInput ) }` ],
@@ -645,6 +644,7 @@ const calls = {
             [ grants.some( ( item ) => item.grant === 'refresh_token' ) && grants[ 0 ].secret === 'sample-client-secret-0001', `grants: ${ JSON.stringify( grants.map( ( item ) => item.grant ) ) }` ],
             [ files.includes( accessToken ) === false && files.includes( 'sample-client-secret-0001' ) === false, 'run files carry no secret' ],
             [ used.measurement !== null && readFileSync( join( gradingFolder, 'benchmarks', 'sample', 'tokens', '0.1.0', used.measurement.name, 'output.json' ), 'utf8' ).includes( '[redacted:SAMPLE_ACCESS_TOKEN]' ), 'the measurement carries the token only redacted' ],
+            [ used.measurement !== null && JSON.parse( readFileSync( join( gradingFolder, 'benchmarks', 'sample', 'tokens', '0.1.0', used.measurement.name, 'output.json' ), 'utf8' ) ).run.steps.every( ( step ) => typeof step.id === 'string' && typeof step.seconds === 'number' ), 'the measurement carries every step with its seconds' ],
             [ workflows.logins.length === 1 && workflows.logins[ 0 ].ref === 'login:sample', `list: ${ JSON.stringify( workflows.logins ) }` ],
             [ codes( renewFails ) === 'TOK-E007', `renew refused: ${ codes( renewFails ) }` ]
         ] } )

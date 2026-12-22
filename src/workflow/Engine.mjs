@@ -266,16 +266,29 @@ class Engine {
         const prefix = workflowConfig[ 'taskPrefix' ]
         const rows = Object
             .values( this.#state[ 'tasks' ] )
-            .map( ( task ) => Session.subagentFor( { subagents, 'key': task[ 'key' ], prefix } ).subagent )
-            .filter( ( subagent ) => subagent !== null )
-            .map( ( subagent ) => Session.usageOf( { 'text': subagent.text } ).usage )
+            .map( ( task ) => ( { 'step': task[ 'step' ], 'subagent': Session.subagentFor( { subagents, 'key': task[ 'key' ], prefix } ).subagent } ) )
+            .filter( ( row ) => row.subagent !== null )
+            .map( ( row ) => Object.assign( { 'step': row.step }, Session.usageOf( { 'text': row.subagent.text } ).usage ) )
+        const { total } = Engine
+            .#usageTotal( { rows } )
+        const stepIds = Array
+            .from( new Set( rows.map( ( row ) => row.step ) ) )
+        const steps = Object
+            .fromEntries( stepIds.map( ( stepId ) => [ stepId, Engine.#usageTotal( { 'rows': rows.filter( ( row ) => row.step === stepId ) } ).total ] ) )
+        const usage = Object
+            .assign( total, { steps } )
+        return { usage }
+    }
+
+
+    static #usageTotal( { rows } ) {
         const sum = ( field ) => rows
             .reduce( ( total, row ) => total + row[ field ], 0 )
         const models = Array
             .from( new Set( rows.flatMap( ( row ) => row.models ) ) )
             .sort()
-        const usage = { 'agents': rows.length, 'inputTokens': sum( 'inputTokens' ), 'outputTokens': sum( 'outputTokens' ), 'cacheReadTokens': sum( 'cacheReadTokens' ), 'cacheWriteTokens': sum( 'cacheWriteTokens' ), models }
-        return { usage }
+        const total = { 'agents': rows.length, 'inputTokens': sum( 'inputTokens' ), 'outputTokens': sum( 'outputTokens' ), 'cacheReadTokens': sum( 'cacheReadTokens' ), 'cacheWriteTokens': sum( 'cacheWriteTokens' ), models }
+        return { total }
     }
 
 

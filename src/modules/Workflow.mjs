@@ -458,7 +458,7 @@ class Workflow {
         const verification = state[ 'verification' ]
         const run = {
             'runId': state[ 'runId' ], 'session': verification[ 'sessionId' ], 'valid': verification[ 'valid' ] === true,
-            'costUsd': state[ 'costUsd' ], 'agents': Object.hasOwn( state, 'usage' ) ? state[ 'usage' ] : null, 'seconds': Math.round( ( Date.parse( state[ 'finishedAt' ] ) - Date.parse( state[ 'createdAt' ] ) ) / 1000 ),
+            'costUsd': state[ 'costUsd' ], 'agents': Object.hasOwn( state, 'usage' ) ? state[ 'usage' ] : null, 'steps': Workflow.#stepTimes( { state } ).steps, 'seconds': Math.round( ( Date.parse( state[ 'finishedAt' ] ) - Date.parse( state[ 'createdAt' ] ) ) / 1000 ),
             'startedAt': state[ 'createdAt' ], 'finishedAt': state[ 'finishedAt' ]
         }
         const { value: raw } = redactor
@@ -941,6 +941,14 @@ class Workflow {
             .filter( ( entry ) => entry[ 'access' ] === 'use' )
             .map( ( entry ) => entry[ 'name' ] )
         return names
+    }
+
+
+    static #stepTimes( { state } ) {
+        const seconds = ( from, to ) => ( typeof from === 'string' && typeof to === 'string' ? Math.round( ( Date.parse( to ) - Date.parse( from ) ) / 100 ) / 10 : null )
+        const steps = state[ 'steps' ]
+            .map( ( step ) => ( { 'id': step[ 'id' ], 'kind': step[ 'kind' ], 'status': step[ 'status' ], 'startedAt': step[ 'startedAt' ], 'finishedAt': step[ 'finishedAt' ], 'seconds': seconds( step[ 'startedAt' ], step[ 'finishedAt' ] ) } ) )
+        return { steps }
     }
 
 

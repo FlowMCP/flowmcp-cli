@@ -97,7 +97,8 @@ All notable changes to `flowmcp-cli` are documented here.
   heartbeat is old and its engine process is gone.
 - A verified run counts the tokens of its subagents from their session files (input, output,
   cache read, cache write, models; a repeated message id counts once) and stores them as
-  `usage` in the run state; a measurement carries them as `run.agents`.
+  `usage` in the run state, in total and per step; a measurement carries them as `run.agents`
+  and every step with kind, status, start, end and seconds as `run.steps`.
 - The flag codes `CMD-E006`, `CMD-E007`, `CMD-E013`, `CMD-E014` and `CMD-E023` carry an action
   that names the next step.
 - `config/oauth.mjs` and `config/workflow.mjs` list their top keys in alphabetical order.
