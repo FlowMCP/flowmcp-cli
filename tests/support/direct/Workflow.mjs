@@ -631,11 +631,16 @@ const calls = {
         const listedAfter = await bootIn( { home, 'cwd': join( home, 'work' ) } ).run( [ 'list' ] )
         const found = await bootIn( { home, 'cwd': join( home, 'work' ) } ).run( [ 'search', 'whoami' ] )
         const graded = await bootIn( { home, 'cwd': join( home, 'work' ) } ).run( [ 'grading', 'deterministic', 'authdemo/authdemo', '--no-save', '--with-keys', '--quiet' ] )
+        const gradedSaved = await bootIn( { home, 'cwd': join( home, 'work' ) } ).run( [ 'grading', 'deterministic', 'authdemo/authdemo', '--with-keys', '--quiet' ] )
         const doctor = await bootIn( { home, 'cwd': join( home, 'work' ) } ).run( [ 'doctor' ] )
         const keyCheck = doctor.checks.find( ( check ) => check.check === 'key-coverage' )
         const whoami = ( answer ) => answer.tools.find( ( tool ) => tool.name === 'whoami_authdemo' )
         const used = await run( [ 'workflow', 'start', 'benchmark:sample/tokens', '--input', '{"hash":"abc1234","type":"calibration"}', '--session', sessionId, '--foreground' ] )
         const gradingFolder = join( home, '.flowmcp', 'grading' )
+        const testFiles = readdirSync( gradingFolder, { 'recursive': true } )
+            .filter( ( name ) => /tests[\\/]test-\d+\.json$/.test( name ) )
+            .map( ( name ) => readFileSync( join( gradingFolder, name ), 'utf8' ) )
+            .join( '\n' )
         const files = readdirSync( gradingFolder, { 'recursive': true } )
             .filter( ( name ) => name.endsWith( '.json' ) || name.endsWith( '.log' ) || name.endsWith( '.html' ) )
             .map( ( name ) => readFileSync( join( gradingFolder, name ), 'utf8' ) )
@@ -661,6 +666,7 @@ const calls = {
             [ used.status === true && used.output.me === true, `token used: ${ JSON.stringify( used ) }` ],
             [ grants.some( ( item ) => item.grant === 'refresh_token' ) && grants[ 0 ].secret === 'sample-client-secret-0001', `grants: ${ JSON.stringify( grants.map( ( item ) => item.grant ) ) }` ],
             [ files.includes( accessToken ) === false && files.includes( 'sample-client-secret-0001' ) === false, 'run files carry no secret' ],
+            [ gradedSaved.status === true && testFiles.includes( 'sample-account' ) && testFiles.includes( '[redacted:SAMPLE_ACCESS_TOKEN]' ) && testFiles.includes( accessToken ) === false, `grading test files carry the echoed token only redacted: ${ testFiles.slice( 0, 600 ) }` ],
             [ used.measurement !== null && readFileSync( join( gradingFolder, 'benchmarks', 'sample', 'tokens', '0.1.0', used.measurement.name, 'output.json' ), 'utf8' ).includes( '[redacted:SAMPLE_ACCESS_TOKEN]' ), 'the measurement carries the token only redacted' ],
             [ used.measurement !== null && JSON.parse( readFileSync( join( gradingFolder, 'benchmarks', 'sample', 'tokens', '0.1.0', used.measurement.name, 'output.json' ), 'utf8' ) ).run.steps.every( ( step ) => typeof step.id === 'string' && typeof step.seconds === 'number' ), 'the measurement carries every step with its seconds' ],
             [ used.measurement !== null && Array.isArray( JSON.parse( readFileSync( join( gradingFolder, 'benchmarks', 'sample', 'tokens', '0.1.0', used.measurement.name, 'output.json' ), 'utf8' ) ).run.tasks ), 'the measurement carries the tasks of the run' ],
