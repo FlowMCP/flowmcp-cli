@@ -4,6 +4,36 @@ const withSession = [ 'workflow-enabled', 'workflow-session' ]
 
 
 const cases = {
+    'workflow cache': [
+        { 'id': 'workflow-cache-unknown-run', 'kind': 'command', 'home': 'basic', 'overlays': enabled, 'argv': [ 'workflow', 'cache', 'wf-20261201-999', 'measure' ], 'expect': { 'status': false, 'codes': [ 'WFL-E013' ], 'files': 'unchanged' }, 'cost': quick }
+    ],
+    'workflow cancel': [
+        { 'id': 'workflow-cancel-unknown-run', 'kind': 'command', 'home': 'basic', 'overlays': enabled, 'argv': [ 'workflow', 'cancel', 'wf-20261201-999' ], 'expect': { 'status': false, 'codes': [ 'WFL-E013' ], 'files': 'unchanged' }, 'cost': quick }
+    ],
+    'workflow result': [
+        { 'id': 'workflow-result-unknown-run', 'kind': 'command', 'home': 'basic', 'overlays': enabled, 'argv': [ 'workflow', 'result', 'wf-20261201-999' ], 'expect': { 'status': false, 'codes': [ 'WFL-E013' ], 'files': 'unchanged' }, 'cost': quick }
+    ],
+    'workflow resume': [
+        { 'id': 'workflow-resume-unknown-run', 'kind': 'command', 'home': 'basic', 'overlays': withSession, 'argv': [ 'workflow', 'resume', 'wf-20261201-999', '--from', 'next', '--session', 'sample-session-0001' ], 'expect': { 'status': false, 'codes': [ 'CMD-I040', 'WFL-E013' ], 'files': 'unchanged' }, 'cost': quick }
+    ],
+    'workflow run': [
+        { 'id': 'workflow-run-unknown-run', 'kind': 'command', 'home': 'basic', 'overlays': enabled, 'argv': [ 'workflow', 'run', 'wf-20261201-999' ], 'expect': { 'status': false, 'codes': [ 'CMD-I041', 'WFL-E013' ], 'files': 'unchanged' }, 'cost': quick }
+    ],
+    'workflow store create': [
+        { 'id': 'workflow-store-create-not-enabled', 'kind': 'command', 'home': 'basic', 'argv': [ 'workflow', 'store', 'create' ], 'expect': { 'status': false, 'codes': [ 'WFL-E001' ], 'files': 'unchanged' }, 'cost': quick }
+    ],
+    'workflow store status': [
+        { 'id': 'workflow-store-status-not-enabled', 'kind': 'command', 'home': 'basic', 'argv': [ 'workflow', 'store', 'status' ], 'expect': { 'status': false, 'codes': [ 'WFL-E001' ], 'files': 'unchanged' }, 'cost': quick }
+    ],
+    'workflow submit': [
+        { 'id': 'workflow-submit-unknown-run', 'kind': 'command', 'home': 'basic', 'overlays': withSession, 'argv': [ 'workflow', 'submit', 'wf-20261201-999', 'one', '"yes"', '--session', 'sample-session-0001' ], 'expect': { 'status': false, 'codes': [ 'WFL-E013' ], 'files': 'unchanged' }, 'cost': quick }
+    ],
+    'workflow task': [
+        { 'id': 'workflow-task-unknown-run', 'kind': 'command', 'home': 'basic', 'overlays': withSession, 'argv': [ 'workflow', 'task', 'wf-20261201-999', 'one', '--session', 'sample-session-0001' ], 'expect': { 'status': false, 'codes': [ 'CMD-I040', 'WFL-E013' ], 'files': 'unchanged' }, 'cost': quick }
+    ],
+    'workflow watch': [
+        { 'id': 'workflow-watch-unknown-run', 'kind': 'command', 'home': 'basic', 'overlays': enabled, 'argv': [ 'workflow', 'watch', 'wf-20261201-999' ], 'expect': { 'status': false, 'codes': [ 'CMD-I040', 'WFL-E013' ], 'files': 'unchanged' }, 'cost': quick }
+    ],
     'workflow list': [
         { 'id': 'workflow-list-enabled', 'kind': 'command', 'home': 'basic', 'overlays': enabled, 'argv': [ 'workflow', 'list' ], 'expect': { 'status': true, 'codes': [ 'WFL-S040' ], 'fields': [ 'benchmarks', 'experimental', 'logins' ], 'files': 'unchanged' }, 'cost': quick },
         { 'id': 'workflow-list-not-enabled', 'kind': 'command', 'home': 'basic', 'argv': [ 'workflow', 'list' ], 'expect': { 'status': false, 'codes': [ 'WFL-E001' ], 'files': 'unchanged' }, 'cost': quick }
