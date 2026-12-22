@@ -44,6 +44,11 @@ All notable changes to `flowmcp-cli` are documented here.
 - New code classes `WFL`, `TOK`, `OAU`, `RED`, `BEN`.
 - **Success codes.** Every successful command answers with at least one code of kind `S`
   (for example `CAL-S019` for a call, `HLP-S003` for `version`).
+- A measurement carries `run.checks` (every session check with its result) and the `agentId` of
+  each agent in `run.agents.tasks`; at the end of a run the session files are read once.
+- Grading with keys hands its redactor to the data pretest, so stored tokens that a tool echoes
+  back are redacted in the test files of the grading folder (needs `flowmcp-grading` with the
+  redaction hook).
 
 ### Changed
 

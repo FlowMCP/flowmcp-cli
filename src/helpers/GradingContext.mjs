@@ -154,7 +154,7 @@ class GradingContext {
     }
 
 
-    async pretest( { namespace, schema, serverParams, dryRun, force, throttleMs } ) {
+    async pretest( { namespace, schema, serverParams, redactor, dryRun, force, throttleMs } ) {
         const { status, errors, sharedLists } = await this.#schemas
             .sharedLists( { 'main': schema.main, 'listsFolder': schema.listsFolder } )
         if( status === false ) { return { 'status': false, errors, 'pretest': null } }
@@ -167,7 +167,8 @@ class GradingContext {
         const pretest = await this.#grading.DataPretest
             .run( {
                 namespace, 'toolName': schema.schemaName, 'main': schema.main, 'handlersFn': schema.handlersFn, resourcesFolder,
-                'schemaSnapshotPath': schema.sourcePath, serverParams, sharedLists, 'gradingDataDir': dataRoot, dryRun, force, throttleMs, requestTimeout
+                'schemaSnapshotPath': schema.sourcePath, serverParams, sharedLists, 'gradingDataDir': dataRoot, dryRun, force, throttleMs, requestTimeout,
+                'redact': redactor === null ? null : ( { text } ) => ( { 'text': redactor.text( { text } ).text } )
             } )
         return { 'status': true, 'errors': [], pretest }
     }

@@ -173,11 +173,11 @@ class GradingDeterministic {
 
 
     async #reloadOne( { context, namespace, schema, useKeys } ) {
-        const { status: s1, errors: e1, serverParams } = await context
+        const { status: s1, errors: e1, serverParams, redactor } = await context
             .serverParams( { 'main': schema.main, useKeys } )
         if( s1 === false ) { return { 'row': { 'errors': e1, 'schema': { 'ok': false, 'schema': schema.schemaName } } } }
         const { status: s2, errors: e2, pretest } = await context
-            .pretest( { namespace, schema, serverParams, 'dryRun': false, 'force': true, 'throttleMs': 0 } )
+            .pretest( { namespace, schema, serverParams, redactor, 'dryRun': false, 'force': true, 'throttleMs': 0 } )
         if( s2 === false ) { return { 'row': { 'errors': e2, 'schema': { 'ok': false, 'schema': schema.schemaName } } } }
         const results = Array.isArray( pretest.results ) ? pretest.results : []
         const testsWritten = results
@@ -217,7 +217,7 @@ class GradingDeterministic {
         context
             .report( { quiet, 'text': `${ target }: structural validate + data pretest${ force === true ? ' (--force re-fetch)' : '' }...` } )
         const { status: s4, errors: e4, pretest: pretestFetched } = await context
-            .pretest( { namespace, schema, serverParams, dryRun, force, throttleMs } )
+            .pretest( { namespace, schema, serverParams, redactor, dryRun, force, throttleMs } )
         if( s4 === false ) { return GradingDeterministic.#failed( { 'errors': e4 } ) }
         const pretestRaw = redactor === null ? pretestFetched : redactor.value( { 'value': pretestFetched } ).value
         const { pretest } = GradingDeterministic
