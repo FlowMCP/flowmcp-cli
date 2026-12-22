@@ -5,10 +5,12 @@ import { IdResolver } from 'flowmcp'
 import { workflowConfig } from '../config/workflow.mjs'
 import { Redactor } from '../workflow/Redactor.mjs'
 import { Tokens } from '../workflow/Tokens.mjs'
+import { Defaults } from './Defaults.mjs'
 import { Schemas } from './Schemas.mjs'
 
 
 class GradingContext {
+    static #defaults = { 'index': { 'schemas': {} } }
     static #exports = [ 'AboutConsistencyCheck', 'AreaDependencyGraph', 'AreaScorer', 'DataPretest', 'DeterministicAreaMapper', 'Grading', 'GradingEmit', 'GradingExport', 'HashGenerator', 'PreConditionCheck', 'PromptBuilder', 'ProviderProof', 'RebuildIndex', 'RequiredLevel', 'TaskId' ]
     static #keyWords = [ '1', 'on', 'true', 'yes' ]
     static #namespacePattern = /namespace\s*:\s*['"]([a-z][a-z0-9-]*)['"]/g
@@ -459,7 +461,8 @@ class GradingContext {
         const { status: read, errors: readErrors, content: index } = this
             .readIsland( { 'file': `providers/${ namespace }/index.json` } )
         if( read === false ) { return { 'status': false, 'errors': readErrors, 'skip': [], 'worklist': [] } }
-        const indexSchemas = index !== null && index[ 'schemas' ] !== undefined ? index[ 'schemas' ] : {}
+        const { 'schemas': indexSchemas } = Defaults
+            .of( { 'source': index, 'defaults': GradingContext.#defaults.index } )
         const { rank: targetRank } = GradingContext
             .gradeRank( { 'grade': targetGrade } )
         const rows = schemas

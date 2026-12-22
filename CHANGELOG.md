@@ -104,6 +104,12 @@ All notable changes to `flowmcp-cli` are documented here.
   `RED-E099`, `SCH-E099` and `TOK-E099` are new. The module boundary reports the crash code of
   the helper class whose file holds the top frame of the crash (`crashOwners` in
   `config/modules.mjs`); otherwise the module's own code as before.
+- Optional parts of a schema (`tools`, `resources`, `sharedLists`, `requiredLibraries`, the
+  `queries` of a resource, `position` and `z` of a parameter) are read through
+  `helpers/SchemaParts.mjs`; other optional fields through declared `#defaults` of their class and
+  `helpers/Defaults.mjs`, instead of a `=== undefined ?` fallback at every place.
+- Config sections list their keys in alphabetical order; classes list public methods above
+  private ones; every workflow command has its own test case.
 - Every `E099` carries an action: report the detail as a bug of the CLI with the command run.
 - Test cases now prove `WFL-E029` (watch of a stopped engine), `WFL-E031` (no session folder
   configured) and `ENV-E038` (no session file for the session id).

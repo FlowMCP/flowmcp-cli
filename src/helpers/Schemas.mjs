@@ -1,10 +1,12 @@
 import { dirname, join } from 'node:path'
 
 import { FlowMCP, LibraryLoader, Pipeline, ResourceDatabaseManager, ScannedImport, SchemaLoader } from 'flowmcp'
+import { Defaults } from './Defaults.mjs'
 import { SchemaParts } from './SchemaParts.mjs'
 
 
 class Schemas {
+    static #defaults = { 'module': { 'selection': null } }
     static #extensions = [ '.js', '.mjs' ]
     static #folders = { 'lists': '_lists', 'prompts': 'prompts', 'providers': 'providers', 'selections': 'selections', 'skills': 'skills' }
     #environmentManager
@@ -184,7 +186,8 @@ class Schemas {
             .reduce( ( promise, file ) => promise.then( async ( done ) => {
                 const { status: ok, errors: loadErrors, module } = await this
                     .importFile( { 'filePath': file.filePath, 'profile': 'schema' } )
-                const selection = ok === true && module[ 'selection' ] !== undefined ? module[ 'selection' ] : null
+                const { selection } = Defaults
+                    .of( { 'source': ok === true ? module : null, 'defaults': Schemas.#defaults.module } )
                 const item = { 'filePath': file.filePath, 'problem': ok === true ? null : loadErrors[ 0 ], selection, 'source': file.source }
                 return done.concat( [ item ] )
             } ), Promise.resolve( [] ) )
