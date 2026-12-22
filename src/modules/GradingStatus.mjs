@@ -1,9 +1,11 @@
 import { join } from 'node:path'
 
 import { GradingContext } from '../helpers/GradingContext.mjs'
+import { Defaults } from '../helpers/Defaults.mjs'
 
 
 class GradingStatus {
+    static #defaults = { 'prompts': { 'taskId': null } }
     static #codePattern = /^([A-Z]{2,}-\d{2,})(?::\s*)?(.*)$/s
     #environmentManager
     #codeManager
@@ -97,7 +99,7 @@ class GradingStatus {
         const emittedAreaSet = state !== null && Array.isArray( state[ 'emittedAreaSet' ] ) ? state[ 'emittedAreaSet' ] : null
         const { entry } = this.#codeManager
             .entry( { 'code': 'GST-S016', 'values': { target } } )
-        const result = { 'codes': [ entry ], emittedAreaSet, promptsPath, skill, 'status': true, target, 'taskId': prompts[ 'taskId' ] === undefined ? null : prompts[ 'taskId' ] }
+        const result = { 'codes': [ entry ], emittedAreaSet, promptsPath, skill, 'status': true, target, 'taskId': Defaults.of( { 'source': prompts, 'defaults': GradingStatus.#defaults.prompts } ).taskId }
         return { result }
     }
 

@@ -1,4 +1,5 @@
 import { FlowMCP } from 'flowmcp'
+import { SchemaParts } from './SchemaParts.mjs'
 
 
 class Tools {
@@ -11,8 +12,8 @@ class Tools {
         const namespace = main[ 'namespace' ]
         const tags = Array.isArray( main[ 'tags' ] ) ? main[ 'tags' ] : []
         const schemaName = typeof main[ 'name' ] === 'string' ? main[ 'name' ] : ''
-        const routes = main[ 'tools' ] === undefined ? {} : main[ 'tools' ]
-        const resources = main[ 'resources' ] === undefined ? {} : main[ 'resources' ]
+        const routes = SchemaParts.of( { main } ).tools
+        const resources = SchemaParts.of( { main } ).resources
         const tools = Object
             .entries( routes )
             .map( ( [ routeName, route ] ) => {
@@ -26,7 +27,7 @@ class Tools {
             .flatMap( ( [ , resource ] ) => {
                 const fallback = typeof resource[ 'description' ] === 'string' ? resource[ 'description' ] : ''
                 const items = Object
-                    .entries( resource[ 'queries' ] === undefined ? {} : resource[ 'queries' ] )
+                    .entries( SchemaParts.queriesOf( { resource } ).queries )
                     .map( ( [ queryName, query ] ) => {
                         const description = typeof query[ 'description' ] === 'string' ? query[ 'description' ] : fallback
                         return { description, namespace, 'ref': ref, 'routeName': queryName, schemaName, tags, 'toolName': `${ queryName }_${ namespace }`, 'type': 'resource' }
@@ -105,7 +106,7 @@ class Tools {
 
     static #detailOf( { param } ) {
         const key = param[ 'position' ][ 'key' ]
-        const primitive = param[ 'z' ] === undefined ? 'string()' : param[ 'z' ][ 'primitive' ]
+        const primitive = SchemaParts.paramOf( { param } ).z[ 'primitive' ]
         const options = param[ 'z' ] === undefined || Array.isArray( param[ 'z' ][ 'options' ] ) === false ? [] : param[ 'z' ][ 'options' ]
         const optional = options
             .some( ( option ) => option.startsWith( 'optional' ) )
@@ -172,7 +173,7 @@ class Tools {
 
 
     static #route( { main, routeName } ) {
-        const routes = main[ 'tools' ] === undefined ? {} : main[ 'tools' ]
+        const routes = SchemaParts.of( { main } ).tools
         return Object.hasOwn( routes, routeName ) ? routes[ routeName ] : {}
     }
 }

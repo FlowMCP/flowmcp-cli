@@ -5,9 +5,11 @@ import { IdResolver } from 'flowmcp'
 import { GradingContext } from '../helpers/GradingContext.mjs'
 import { Schemas } from '../helpers/Schemas.mjs'
 import { Validate } from './Validate.mjs'
+import { Defaults } from '../helpers/Defaults.mjs'
 
 
 class GradingDeterministic {
+    static #defaults = { 'addressed': { 'responseBytes': null }, 'pretest': { 'dataAt': null }, 'result': { 'gradingsWritten': 0, 'pretest': null, 'rollupGrade': null } }
     static #downloadable = [ 'resource', 'tool' ]
     static #primitives = { 'prompts': 'prompt', 'resources': 'resource', 'selections': 'selection-member', 'skills': 'skill', 'tools': 'tool' }
     static #schemaTypes = [ 'schema', 'test', 'tool' ]
@@ -34,7 +36,7 @@ class GradingDeterministic {
         const head = [ `[grading] ${ result[ 'target' ] } — ${ verdict }` ]
         const { lines: body } = GradingDeterministic
             .#summaryBody( { result } )
-        const grade = result[ 'rollupGrade' ] === undefined ? [] : [ `[grading]   grade: ${ result[ 'rollupGrade' ] } (${ result[ 'rollupStatus' ] })` ]
+        const grade = Defaults.of( { 'source': result, 'defaults': GradingDeterministic.#defaults.result } ).rollupGrade === null ? [] : [ `[grading]   grade: ${ result[ 'rollupGrade' ] } (${ result[ 'rollupStatus' ] })` ]
         const summary = head
             .concat( body, grade )
             .join( '\n' )
@@ -123,8 +125,8 @@ class GradingDeterministic {
                 const { result } = await this
                     .#schemaRun( { context, 'target': `${ namespace }/${ schema.schemaName }`, parsed, dryRun, force, onlyFilter, 'quiet': true, throttleMs, withKeys, 'skipRollup': true } )
                 const row = {
-                    'gradingsWritten': result[ 'gradingsWritten' ] === undefined ? 0 : result[ 'gradingsWritten' ],
-                    'pretestOk': result[ 'pretest' ] === undefined ? null : result[ 'pretest' ][ 'ok' ],
+                    'gradingsWritten': Defaults.of( { 'source': result, 'defaults': GradingDeterministic.#defaults.result } ).gradingsWritten,
+                    'pretestOk': Defaults.of( { 'source': result, 'defaults': GradingDeterministic.#defaults.result } ).pretest === null ? null : result[ 'pretest' ][ 'ok' ],
                     'schema': schema.schemaName,
                     'status': result[ 'status' ] === true
                 }
@@ -181,7 +183,7 @@ class GradingDeterministic {
         const testsWritten = results
             .filter( ( item ) => GradingDeterministic.#downloadable.includes( item[ 'primitive' ] ) )
             .length
-        const row = { 'dataAt': pretest.dataAt === undefined ? null : pretest.dataAt, 'keyGated': pretest.keyGated === true, 'ok': pretest.ok === true, 'reloaded': pretest.fromCache === false, 'schema': schema.schemaName, testsWritten }
+        const row = { 'dataAt': Defaults.of( { 'source': pretest, 'defaults': GradingDeterministic.#defaults.pretest } ).dataAt, 'keyGated': pretest.keyGated === true, 'ok': pretest.ok === true, 'reloaded': pretest.fromCache === false, 'schema': schema.schemaName, testsWritten }
         return { 'row': { 'errors': [], 'schema': row } }
     }
 
@@ -290,7 +292,7 @@ class GradingDeterministic {
         const addressed = toolResults[ testIndex - 1 ]
         const testScope = {
             'extreme': addressed[ 'extreme' ] === true, 'large': addressed[ 'large' ] === true,
-            'responseBytes': addressed[ 'responseBytes' ] === undefined ? null : addressed[ 'responseBytes' ],
+            'responseBytes': Defaults.of( { 'source': addressed, 'defaults': GradingDeterministic.#defaults.addressed } ).responseBytes,
             'status': addressed[ 'status' ], testIndex, tool, 'working': addressed[ 'working' ]
         }
         return { 'status': true, 'errors': [], testScope }
@@ -373,7 +375,7 @@ class GradingDeterministic {
         const results = Array.isArray( pretestRaw.results ) ? pretestRaw.results : []
         const rawErrors = Array.isArray( pretestRaw.errors ) ? pretestRaw.errors : []
         const perTool = pretestRaw.perTool === undefined || pretestRaw.perTool === null ? {} : pretestRaw.perTool
-        const common = { 'dataAt': pretestRaw.dataAt === undefined ? null : pretestRaw.dataAt, 'fromCache': pretestRaw.fromCache === true, 'keyGated': pretestRaw.keyGated === true, 'required': pretestRaw.required, 'stopReason': pretestRaw.stopReason === undefined ? null : pretestRaw.stopReason }
+        const common = { 'dataAt': Defaults.of( { 'source': pretestRaw, 'defaults': GradingDeterministic.#defaults.pretest } ).dataAt, 'fromCache': pretestRaw.fromCache === true, 'keyGated': pretestRaw.keyGated === true, 'required': pretestRaw.required, 'stopReason': pretestRaw.stopReason === undefined ? null : pretestRaw.stopReason }
         if( toolFilter === null ) {
             const below = Array.isArray( pretestRaw.toolsBelowThreshold ) ? pretestRaw.toolsBelowThreshold : []
             return { 'pretest': Object.assign( common, { 'errors': rawErrors, 'ok': pretestRaw.ok, 'passedDownloadable': pretestRaw.passedDownloadable, perTool, results, 'toolsBelowThreshold': below } ) }

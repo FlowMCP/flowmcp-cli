@@ -3,6 +3,7 @@ import { CatalogIndex, FlowMCP } from 'flowmcp'
 import { Schemas } from '../helpers/Schemas.mjs'
 import { Tools } from '../helpers/Tools.mjs'
 import { Tokens } from '../workflow/Tokens.mjs'
+import { SchemaParts } from '../helpers/SchemaParts.mjs'
 
 
 class List {
@@ -70,7 +71,7 @@ class List {
 
     async #toolsOf( { schema } ) {
         const { main } = schema
-        const routes = main[ 'tools' ] === undefined ? {} : main[ 'tools' ]
+        const routes = SchemaParts.of( { main } ).tools
         const required = Array.isArray( main[ 'requiredServerParams' ] ) ? main[ 'requiredServerParams' ] : []
         const { status: envRead, errors: envErrors, missing: absent } = this.#environmentManager
             .serverParams( { required } )

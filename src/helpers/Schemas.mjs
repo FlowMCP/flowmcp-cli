@@ -1,6 +1,7 @@
 import { dirname, join } from 'node:path'
 
 import { FlowMCP, LibraryLoader, Pipeline, ResourceDatabaseManager, ScannedImport, SchemaLoader } from 'flowmcp'
+import { SchemaParts } from './SchemaParts.mjs'
 
 
 class Schemas {
@@ -28,8 +29,8 @@ class Schemas {
         const { path: resourcesFolder } = this.#environmentManager
             .location( { 'name': 'resources', 'override': null } )
         const routeNames = Object
-            .keys( main[ 'tools' ] === undefined ? {} : main[ 'tools' ] )
-        const resources = main[ 'resources' ] === undefined ? {} : main[ 'resources' ]
+            .keys( SchemaParts.of( { main } ).tools )
+        const resources = SchemaParts.of( { main } ).resources
         try {
             const { handlerMap, resourceHandlerMap } = FlowMCP
                 .createHandlers( { handlersFn, main, sharedLists, libraries, routeNames, resources, resourcesFolder } )
@@ -203,7 +204,7 @@ class Schemas {
 
 
     async sharedLists( { main, listsFolder } ) {
-        const sharedListRefs = main[ 'sharedLists' ] === undefined ? [] : main[ 'sharedLists' ]
+        const sharedListRefs = SchemaParts.of( { main } ).sharedLists
         if( sharedListRefs.length === 0 ) { return { 'status': true, 'errors': [], 'sharedLists': {} } }
         if( listsFolder === null ) {
             const { entry } = this.#codeManager
@@ -288,7 +289,7 @@ class Schemas {
 
 
     async #libraries( { main } ) {
-        const requiredLibraries = main[ 'requiredLibraries' ] === undefined ? [] : main[ 'requiredLibraries' ]
+        const requiredLibraries = SchemaParts.of( { main } ).requiredLibraries
         if( requiredLibraries.length === 0 ) { return { 'status': true, 'errors': [], 'libraries': {} } }
         const { path: base } = this.#environmentManager
             .location( { 'name': 'allowedLibraries', 'override': null } )

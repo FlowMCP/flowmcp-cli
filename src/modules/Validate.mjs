@@ -3,9 +3,11 @@ import { basename } from 'node:path'
 import { MainValidator, MetaGenerator } from 'flowmcp'
 
 import { Schemas } from '../helpers/Schemas.mjs'
+import { Defaults } from '../helpers/Defaults.mjs'
 
 
 class Validate {
+    static #defaults = { 'main': { 'version': '' } }
     static #extensions = [ '.js', '.mjs' ]
     static #maxTools = 8
     #environmentManager
@@ -96,7 +98,7 @@ class Validate {
         const resources = count( main[ 'resources' ] )
         const skills = Array.isArray( main[ 'skills' ] ) ? main[ 'skills' ].length : 0
         const base = { file, namespace, resources, skills, tools }
-        const version = main[ 'version' ] === undefined ? '' : String( main[ 'version' ] )
+        const version = String( Defaults.of( { 'source': main, 'defaults': Validate.#defaults.main } ).version )
         if( version.startsWith( '4.' ) === false ) {
             const { entry } = this.#codeManager
                 .entry( { 'code': 'VLD-E003', 'values': { 'version': version.length > 0 ? version : 'missing' } } )

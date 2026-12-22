@@ -1,7 +1,10 @@
 import { Schemas } from '../helpers/Schemas.mjs'
+import { SchemaParts } from '../helpers/SchemaParts.mjs'
+import { Defaults } from '../helpers/Defaults.mjs'
 
 
 class Lists {
+    static #defaults = { 'param': { 'position': { 'key': 'unknown' }, 'z': {} } }
     static #listsFolder = '_lists'
     #environmentManager
     #codeManager
@@ -132,20 +135,20 @@ class Lists {
 
 
     static #references( { main, alias } ) {
-        const tools = main[ 'tools' ] === undefined ? {} : main[ 'tools' ]
+        const tools = SchemaParts.of( { main } ).tools
         const references = Object
             .entries( tools )
             .flatMap( ( [ toolName, tool ] ) => {
                 const parameters = Array.isArray( tool[ 'parameters' ] ) ? tool[ 'parameters' ] : []
                 return parameters
                     .filter( ( param ) => {
-                        const position = param[ 'position' ] === undefined ? {} : param[ 'position' ]
-                        const z = param[ 'z' ] === undefined ? {} : param[ 'z' ]
+                        const position = Defaults.of( { 'source': param, 'defaults': Lists.#defaults.param } ).position
+                        const z = Defaults.of( { 'source': param, 'defaults': Lists.#defaults.param } ).z
                         const texts = [ position[ 'value' ], z[ 'primitive' ] ]
                             .concat( Array.isArray( z[ 'options' ] ) ? z[ 'options' ] : [] )
                         return texts.some( ( text ) => typeof text === 'string' && text.includes( alias ) )
                     } )
-                    .map( ( param ) => ( { 'parameter': param[ 'position' ] === undefined ? 'unknown' : param[ 'position' ][ 'key' ], 'tool': toolName } ) )
+                    .map( ( param ) => ( { 'parameter': Defaults.of( { 'source': param, 'defaults': Lists.#defaults.param } ).position[ 'key' ], 'tool': toolName } ) )
             } )
         return { references }
     }

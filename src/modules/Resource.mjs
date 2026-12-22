@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3'
 
 import { Schemas } from '../helpers/Schemas.mjs'
+import { SchemaParts } from '../helpers/SchemaParts.mjs'
 
 
 class Resource {
@@ -26,7 +27,7 @@ class Resource {
             .importFile( { 'filePath': files[ 0 ], 'profile': 'schema' } )
         if( s2 === false ) { return Resource.#failed( { 'errors': e2 } ) }
         if( module[ 'main' ] === undefined || module[ 'main' ] === null ) { return this.#fail( { 'code': 'RSC-E002', 'values': { 'file': schemaPath } } ) }
-        const resources = module[ 'main' ][ 'resources' ] === undefined ? {} : module[ 'main' ][ 'resources' ]
+        const resources = SchemaParts.of( { 'main': module[ 'main' ] } ).resources
         const fileBased = Object
             .entries( resources )
             .filter( ( [ , definition ] ) => definition[ 'source' ] === 'sqlite' && definition[ 'mode' ] === 'file-based' )
@@ -116,7 +117,7 @@ class Resource {
 
 
     static #createStatements( { definition } ) {
-        const queries = definition[ 'queries' ] === undefined ? {} : definition[ 'queries' ]
+        const queries = SchemaParts.queriesOf( { 'resource': definition } ).queries
         if( queries[ 'getSchema' ] !== undefined && typeof queries[ 'getSchema' ][ 'sql' ] === 'string' ) { return { 'statements': [] } }
         const statements = Object
             .values( queries )
@@ -127,7 +128,7 @@ class Resource {
                 const columns = parameters
                     .filter( ( param ) => param[ 'position' ] !== undefined && typeof param[ 'position' ][ 'key' ] === 'string' )
                     .map( ( param ) => {
-                        const primitive = param[ 'z' ] === undefined ? 'string()' : param[ 'z' ][ 'primitive' ]
+                        const primitive = SchemaParts.paramOf( { param } ).z[ 'primitive' ]
                         return `${ param[ 'position' ][ 'key' ] } ${ primitive.startsWith( 'number' ) ? 'INTEGER' : 'TEXT' }`
                     } )
                 return { columns, 'table': table === null ? null : table[ 1 ] }

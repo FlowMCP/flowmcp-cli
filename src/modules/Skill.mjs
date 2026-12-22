@@ -5,9 +5,12 @@ import { Schemas } from '../helpers/Schemas.mjs'
 import { Skills } from '../helpers/Skills.mjs'
 import { Benchmarks } from '../workflow/Benchmarks.mjs'
 import { Experimental } from '../workflow/Experimental.mjs'
+import { SchemaParts } from '../helpers/SchemaParts.mjs'
+import { Defaults } from '../helpers/Defaults.mjs'
 
 
 class Skill {
+    static #defaults = { 'entry': { 'params': {} }, 'skill': { 'requires': {} } }
     static #toolVariants = [ 'call', 'description', 'meta', 'parameters', 'test' ]
     static #namePattern = /^[a-zA-Z][a-zA-Z0-9_-]*$/
     #environmentManager
@@ -111,7 +114,7 @@ class Skill {
         const result = {
             'codes': scopeNotes.concat( toolNotes, [ success ] ), 'content': skill[ 'content' ], 'description': skill[ 'description' ], 'file': match.file, 'id': `${ namespace }/skill/${ skillName }`,
             'input': Array.isArray( skill[ 'input' ] ) ? skill[ 'input' ] : [], 'name': skillName,
-            namespace, 'output': skill[ 'output' ], prefill, 'requires': skill[ 'requires' ] === undefined ? {} : skill[ 'requires' ],
+            namespace, 'output': skill[ 'output' ], prefill, 'requires': Defaults.of( { 'source': skill, 'defaults': Skill.#defaults.skill } ).requires,
             'source': match.source, 'status': true, tools, 'type': skill[ 'type' ], 'whenToUse': skill[ 'whenToUse' ]
         }
         return { result }
@@ -154,7 +157,7 @@ class Skill {
         const result = {
             'codes': [ success ], 'content': skill[ 'content' ], 'description': skill[ 'description' ], 'file': `${ benchmark.namespace }/${ benchmark.name }/skills/${ skillName }.mjs`, id,
             'input': Array.isArray( skill[ 'input' ] ) ? skill[ 'input' ] : [], 'name': skillName,
-            'namespace': benchmark.namespace, 'output': skill[ 'output' ], 'prefill': [], 'requires': skill[ 'requires' ] === undefined ? {} : skill[ 'requires' ],
+            'namespace': benchmark.namespace, 'output': skill[ 'output' ], 'prefill': [], 'requires': Defaults.of( { 'source': skill, 'defaults': Skill.#defaults.skill } ).requires,
             'source': benchmark.source, 'status': true, 'tools': [], 'type': skill[ 'type' ], 'whenToUse': skill[ 'whenToUse' ]
         }
         return { result }
@@ -195,7 +198,7 @@ class Skill {
 
     async #resolveTools( { match } ) {
         const { skill, source, namespace: folder, file: skillFile } = match
-        const requires = skill[ 'requires' ] === undefined ? {} : skill[ 'requires' ]
+        const requires = Defaults.of( { 'source': skill, 'defaults': Skill.#defaults.skill } ).requires
         const requiredTools = Array.isArray( requires[ 'tools' ] ) ? requires[ 'tools' ] : []
         const placeholderTools = ( Array.isArray( skill[ 'placeholders' ] ) ? skill[ 'placeholders' ] : [] )
             .filter( ( placeholder ) => placeholder[ 'type' ] === 'tool' )
@@ -234,7 +237,7 @@ class Skill {
         const prefill = prefillEntries
             .map( ( entry ) => {
                 const tool = entry[ 'tool' ]
-                const params = entry[ 'params' ] === undefined ? {} : entry[ 'params' ]
+                const params = Defaults.of( { 'source': entry, 'defaults': Skill.#defaults.entry } ).params
                 const { toolName, problem } = found( tool )
                 const call = toolName === null ? null : `${ cliName } call ${ toolName } '${ JSON.stringify( params ) }'`
                 return problem === null ? { call, params, tool, toolName } : { call, params, problem, tool, toolName }
@@ -287,7 +290,7 @@ class Skill {
                 }
                 const folder = entry.file.slice( 0, entry.file.indexOf( '/' ) )
                 const items = Object
-                    .keys( main[ 'tools' ] === undefined ? {} : main[ 'tools' ] )
+                    .keys( SchemaParts.of( { main } ).tools )
                     .map( ( routeName ) => {
                         const { toolName } = FlowMCP
                             .buildToolName( { routeName, 'namespace': main[ 'namespace' ] } )

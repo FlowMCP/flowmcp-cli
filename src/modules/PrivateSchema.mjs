@@ -4,6 +4,7 @@ import { FlowMCP, ResourceDatabaseManager } from 'flowmcp'
 
 import { ParamSchema } from '../helpers/ParamSchema.mjs'
 import { Schemas } from '../helpers/Schemas.mjs'
+import { SchemaParts } from '../helpers/SchemaParts.mjs'
 
 
 class PrivateSchema {
@@ -129,16 +130,16 @@ class PrivateSchema {
     static #matchTool( { main, toolName } ) {
         const namespace = main[ 'namespace' ]
         const tools = Object
-            .keys( main[ 'tools' ] === undefined ? {} : main[ 'tools' ] )
+            .keys( SchemaParts.of( { main } ).tools )
             .map( ( routeName ) => {
                 const { toolName: wireName } = FlowMCP
                     .buildToolName( { routeName, namespace } )
                 return { 'kind': 'tool', 'queryName': null, 'resourceName': null, routeName, wireName }
             } )
         const queries = Object
-            .entries( main[ 'resources' ] === undefined ? {} : main[ 'resources' ] )
+            .entries( SchemaParts.of( { main } ).resources )
             .flatMap( ( [ resourceName, resource ] ) => Object
-                .keys( resource[ 'queries' ] === undefined ? {} : resource[ 'queries' ] )
+                .keys( SchemaParts.queriesOf( { resource } ).queries )
                 .map( ( queryName ) => ( { 'kind': 'resource', queryName, resourceName, 'routeName': null, 'wireName': `${ queryName }_${ namespace }` } ) ) )
         const all = tools
             .concat( queries )

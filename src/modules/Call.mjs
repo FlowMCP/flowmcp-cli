@@ -7,9 +7,12 @@ import { Tools } from '../helpers/Tools.mjs'
 import { workflowConfig } from '../config/workflow.mjs'
 import { Redactor } from '../workflow/Redactor.mjs'
 import { Tokens } from '../workflow/Tokens.mjs'
+import { SchemaParts } from '../helpers/SchemaParts.mjs'
+import { Defaults } from '../helpers/Defaults.mjs'
 
 
 class Call {
+    static #defaults = { 'route': { 'preload': null } }
     static #authMarkers = [ 'HTTP 401', 'HTTP 403' ]
     #environmentManager
     #codeManager
@@ -74,7 +77,7 @@ class Call {
             .#checkParams( { match, toolName, userParams } )
         if( s4 === false ) { return Call.#failed( { 'errors': e4 } ) }
         const route = main[ 'tools' ][ routeName ]
-        const preload = route[ 'preload' ] === undefined ? null : route[ 'preload' ]
+        const preload = Defaults.of( { 'source': route, 'defaults': Call.#defaults.route } ).preload
         const cacheable = preload !== null && preload[ 'enabled' ] === true && noCache === false
         const { key } = CacheEntry
             .key( { 'namespace': main[ 'namespace' ], routeName, 'userParams': params } )
@@ -369,7 +372,7 @@ class Call {
     static #match( { schemas, name } ) {
         const tools = schemas
             .flatMap( ( schema ) => {
-                const routes = schema.main[ 'tools' ] === undefined ? {} : schema.main[ 'tools' ]
+                const routes = SchemaParts.of( { 'main': schema.main } ).tools
                 return Object
                     .keys( routes )
                     .map( ( routeName ) => {
@@ -383,11 +386,11 @@ class Call {
         if( tool !== undefined ) { return Call.#matchOf( { 'item': tool } ) }
         const queries = schemas
             .flatMap( ( schema ) => {
-                const resources = schema.main[ 'resources' ] === undefined ? {} : schema.main[ 'resources' ]
+                const resources = SchemaParts.of( { 'main': schema.main } ).resources
                 return Object
                     .entries( resources )
                     .flatMap( ( [ resourceName, resource ] ) => Object
-                        .keys( resource[ 'queries' ] === undefined ? {} : resource[ 'queries' ] )
+                        .keys( SchemaParts.queriesOf( { resource } ).queries )
                         .map( ( queryName ) => ( { 'kind': 'resource', queryName, resourceName, schema, 'toolName': `${ queryName }_${ schema.main[ 'namespace' ] }` } ) ) )
             } )
         const query = queries
