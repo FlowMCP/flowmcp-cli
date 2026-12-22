@@ -151,7 +151,7 @@ class Engine {
             'cancelled': () => this.#cancelled(),
             'callTool': ( { tool, params, override } ) => this.#callTool( { tool, params, override } ),
             'recordChecks': ( { callId, results } ) => this.#recordChecks( { step, callId, results } ),
-            'sessionView': () => this.#sessionView(),
+            'sessionView': () => this.#sessionView( { 'files': this.#readSession().files } ),
             'save': () => this.#save()
         }
         return context
@@ -247,11 +247,17 @@ class Engine {
     }
 
 
-    #sessionView() {
+    #readSession() {
         const verification = this.#state[ 'verification' ]
-        const harness = this.#definition[ 'header' ][ 'harness' ][ 'name' ]
-        const { status, errors, main, subagents } = this.#environmentManager
+        const files = this.#environmentManager
             .sessionFiles( { 'folder': verification[ 'sessionFolder' ], 'sessionId': verification[ 'sessionId' ] } )
+        return { files }
+    }
+
+
+    #sessionView( { files } ) {
+        const harness = this.#definition[ 'header' ][ 'harness' ][ 'name' ]
+        const { status, errors, main, subagents } = files
         if( status === false ) { return { 'status': false, 'reason': errors[ 0 ].text, 'session': null, harness } }
         const { session } = Session
             .view( { main, subagents } )
@@ -259,17 +265,15 @@ class Engine {
     }
 
 
-    #agentUsage() {
-        const verification = this.#state[ 'verification' ]
-        const { status, main, subagents } = this.#environmentManager
-            .sessionFiles( { 'folder': verification[ 'sessionFolder' ], 'sessionId': verification[ 'sessionId' ] } )
+    #agentUsage( { files } ) {
+        const { status, main, subagents } = files
         if( status === false ) { return { 'usage': null, 'commands': null } }
         const prefix = workflowConfig[ 'taskPrefix' ]
         const rows = Object
             .values( this.#state[ 'tasks' ] )
             .map( ( task ) => ( { 'callId': task[ 'callId' ], 'step': task[ 'step' ], 'subagent': Session.subagentFor( { subagents, 'key': task[ 'key' ], prefix } ).subagent } ) )
             .filter( ( row ) => row.subagent !== null )
-            .map( ( row ) => Object.assign( { 'callId': row.callId, 'step': row.step }, Session.usageOf( { 'text': row.subagent.text } ).usage ) )
+            .map( ( row ) => Object.assign( { 'callId': row.callId, 'step': row.step, 'agentId': Session.agentIdOf( { 'name': row.subagent.name } ).agentId }, Session.usageOf( { 'text': row.subagent.text } ).usage ) )
         const { commands } = Session
             .commandsOf( { 'text': main.text, 'from': this.#state[ 'createdAt' ], 'to': this.#now().toISOString(), 'limit': Engine.#commandLimit } )
         const { total } = Engine
@@ -279,7 +283,7 @@ class Engine {
         const steps = Object
             .fromEntries( stepIds.map( ( stepId ) => [ stepId, Engine.#usageTotal( { 'rows': rows.filter( ( row ) => row.step === stepId ) } ).total ] ) )
         const tasks = rows
-            .map( ( row ) => ( { 'callId': row.callId, 'step': row.step, 'turns': row.turns, 'startContext': row.startContext, 'endContext': row.endContext, 'inputTokens': row.inputTokens, 'outputTokens': row.outputTokens, 'cacheReadTokens': row.cacheReadTokens, 'cacheWriteTokens': row.cacheWriteTokens } ) )
+            .map( ( row ) => ( { 'callId': row.callId, 'step': row.step, 'agentId': row.agentId, 'turns': row.turns, 'startContext': row.startContext, 'endContext': row.endContext, 'inputTokens': row.inputTokens, 'outputTokens': row.outputTokens, 'cacheReadTokens': row.cacheReadTokens, 'cacheWriteTokens': row.cacheWriteTokens } ) )
         const usage = Object
             .assign( total, { steps, tasks } )
         return { usage, commands }
@@ -300,13 +304,15 @@ class Engine {
     async #finishDone( { cache } ) {
         const verification = this.#state[ 'verification' ]
         if( verification[ 'required' ] === true ) {
+            const { files } = this
+                .#readSession()
             const { passed, reasons } = this
-                .#verifyAtEnd()
+                .#verifyAtEnd( { files } )
             verification[ 'atEnd' ] = { 'check': 'session-validated', 'status': passed ? 'passed' : 'failed', reasons, 'at': this.#now().toISOString() }
             verification[ 'valid' ] = passed && verification[ 'valid' ] !== false
             this.#line( { 'text': `VERIFY session-validated ${ passed ? 'passed' : 'failed' }` } )
             const { usage, commands } = this
-                .#agentUsage()
+                .#agentUsage( { files } )
             this.#state[ 'usage' ] = usage
             this.#state[ 'commands' ] = commands
         }
@@ -354,12 +360,12 @@ class Engine {
     }
 
 
-    #verifyAtEnd() {
+    #verifyAtEnd( { files } ) {
         const verification = this.#state[ 'verification' ]
         const { status, reason, session } = this
-            .#sessionView()
+            .#sessionView( { files } )
         const { records } = this
-            .#recheck( { verification } )
+            .#recheck( { verification, files } )
         verification[ 'steps' ] = records
         const stepReasons = Object
             .entries( records )
@@ -375,9 +381,8 @@ class Engine {
     }
 
 
-    #recheck( { verification } ) {
-        const { status, main, subagents } = this.#environmentManager
-            .sessionFiles( { 'folder': verification[ 'sessionFolder' ], 'sessionId': verification[ 'sessionId' ] } )
+    #recheck( { verification, files } ) {
+        const { status, main, subagents } = files
         if( status === false ) { return { 'records': verification[ 'steps' ] } }
         const tasks = this.#state[ 'tasks' ]
         const prefix = workflowConfig[ 'taskPrefix' ]

@@ -20,6 +20,13 @@ class Session {
     }
 
 
+    static agentIdOf( { name } ) {
+        const found = name.match( /^agent-(.+)\.jsonl$/ )
+        const agentId = found === null ? null : found[ 1 ]
+        return { agentId }
+    }
+
+
     static firstMessage( { text } ) {
         const [ first ] = text.split( '\n' )
         const { value } = Session

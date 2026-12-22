@@ -459,7 +459,7 @@ class Workflow {
     async #measure( { benchmark, state, redactor } ) {
         const verification = state[ 'verification' ]
         const run = {
-            'runId': state[ 'runId' ], 'session': verification[ 'sessionId' ], 'valid': verification[ 'valid' ] === true,
+            'runId': state[ 'runId' ], 'session': verification[ 'sessionId' ], 'valid': verification[ 'valid' ] === true, 'checks': Workflow.#checksOf( { verification } ).checks,
             'costUsd': state[ 'costUsd' ], 'agents': Object.hasOwn( state, 'usage' ) ? state[ 'usage' ] : null, 'commands': Object.hasOwn( state, 'commands' ) ? state[ 'commands' ] : null, 'steps': Workflow.#stepTimes( { state } ).steps, 'tasks': Workflow.#taskTimes( { state } ).tasks, 'verifiedAt': state[ 'verification' ][ 'atEnd' ] === null ? null : state[ 'verification' ][ 'atEnd' ][ 'at' ], 'seconds': Math.round( ( Date.parse( state[ 'finishedAt' ] ) - Date.parse( state[ 'createdAt' ] ) ) / 1000 ),
             'startedAt': state[ 'createdAt' ], 'finishedAt': state[ 'finishedAt' ]
         }
@@ -951,6 +951,20 @@ class Workflow {
         const steps = state[ 'steps' ]
             .map( ( step ) => ( { 'id': step[ 'id' ], 'kind': step[ 'kind' ], 'status': step[ 'status' ], 'startedAt': step[ 'startedAt' ], 'finishedAt': step[ 'finishedAt' ], 'seconds': seconds( step[ 'startedAt' ], step[ 'finishedAt' ] ) } ) )
         return { steps }
+    }
+
+
+    static #checksOf( { verification } ) {
+        const perTask = Object
+            .entries( verification[ 'steps' ] )
+            .flatMap( ( [ stepId, record ] ) => record[ 'results' ]
+                .map( ( result ) => ( { 'step': stepId, 'callId': result[ 'callId' ], 'check': result[ 'check' ], 'passed': result[ 'passed' ] === true, 'detail': result[ 'detail' ] } ) ) )
+        const atEnd = verification[ 'atEnd' ] === null
+            ? []
+            : [ { 'step': null, 'callId': null, 'check': verification[ 'atEnd' ][ 'check' ], 'passed': verification[ 'atEnd' ][ 'status' ] === 'passed', 'detail': verification[ 'atEnd' ][ 'reasons' ].length === 0 ? null : verification[ 'atEnd' ][ 'reasons' ].join( '; ' ) } ]
+        const checks = perTask
+            .concat( atEnd )
+        return { checks }
     }
 
 
