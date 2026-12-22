@@ -499,7 +499,18 @@ const calls = {
         const shown = await run( [ 'workflow', 'status', runId ] )
         const result = await run( [ 'workflow', 'result', runId ] )
         const tasks = stateOf( { home, runId } ).tasks
+        const usage = stateOf( { home, runId } ).usage
+        const sample = [
+            JSON.stringify( { 'message': { 'id': 'msg-1', 'model': 'sample-model', 'usage': { 'input_tokens': 10, 'output_tokens': 5, 'cache_read_input_tokens': 100, 'cache_creation_input_tokens': 20 } } } ),
+            JSON.stringify( { 'message': { 'id': 'msg-1', 'model': 'sample-model', 'usage': { 'input_tokens': 10, 'output_tokens': 7, 'cache_read_input_tokens': 100, 'cache_creation_input_tokens': 20 } } } ),
+            JSON.stringify( { 'message': { 'model': 'other-model', 'usage': { 'input_tokens': 3, 'output_tokens': 1 } } } ),
+            'not json'
+        ].join( '\n' )
+        const { usage: counted } = Session
+            .usageOf( { 'text': sample } )
         return verdict( { 'checks': [
+            [ usage !== null && usage.agents === 2 && typeof usage.inputTokens === 'number', `agent usage of the run: ${ JSON.stringify( usage ) }` ],
+            [ counted.inputTokens === 13 && counted.outputTokens === 8 && counted.cacheReadTokens === 100 && counted.cacheWriteTokens === 20 && counted.models.join() === 'other-model,sample-model', `usage of a session file: ${ JSON.stringify( counted ) }` ],
             [ tasks.one.prompt.includes( 'as the first sample reader sees it' ) && tasks.two.prompt.includes( 'as sky itself sees it' ), `prompts per call: ${ JSON.stringify( [ tasks.one.prompt, tasks.two.prompt ] ) }` ],
             [ codes( noSession ) === 'WFL-E011', `no session: ${ codes( noSession ) }` ],
             [ codes( wrongInput ) === 'WFL-E010', `wrong input: ${ codes( wrongInput ) }` ],

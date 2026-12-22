@@ -48,6 +48,30 @@ class Session {
     }
 
 
+    static usageOf( { text } ) {
+        const isObject = ( value ) => value !== null && typeof value === 'object'
+        const byId = text
+            .split( '\n' )
+            .filter( ( line ) => line.length > 0 )
+            .map( ( line ) => Session.#parse( { line } ).value )
+            .filter( ( value ) => isObject( value ) && isObject( value[ 'message' ] ) && isObject( value[ 'message' ][ 'usage' ] ) )
+            .reduce( ( map, value, index ) => {
+                const id = typeof value[ 'message' ][ 'id' ] === 'string' ? value[ 'message' ][ 'id' ] : `line-${ index }`
+                map[ id ] = value[ 'message' ]
+                return map
+            }, {} )
+        const messages = Object
+            .values( byId )
+        const sum = ( field ) => messages
+            .reduce( ( total, message ) => total + ( typeof message[ 'usage' ][ field ] === 'number' ? message[ 'usage' ][ field ] : 0 ), 0 )
+        const models = Array
+            .from( new Set( messages.map( ( message ) => message[ 'model' ] ).filter( ( model ) => typeof model === 'string' ) ) )
+            .sort()
+        const usage = { 'inputTokens': sum( 'input_tokens' ), 'outputTokens': sum( 'output_tokens' ), 'cacheReadTokens': sum( 'cache_read_input_tokens' ), 'cacheWriteTokens': sum( 'cache_creation_input_tokens' ), models }
+        return { usage }
+    }
+
+
     static view( { main, subagents } ) {
         const items = subagents
             .map( ( { name, text } ) => {

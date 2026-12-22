@@ -258,6 +258,27 @@ class Engine {
     }
 
 
+    #agentUsage() {
+        const verification = this.#state[ 'verification' ]
+        const { status, subagents } = this.#environmentManager
+            .sessionFiles( { 'folder': verification[ 'sessionFolder' ], 'sessionId': verification[ 'sessionId' ] } )
+        if( status === false ) { return { 'usage': null } }
+        const prefix = workflowConfig[ 'taskPrefix' ]
+        const rows = Object
+            .values( this.#state[ 'tasks' ] )
+            .map( ( task ) => Session.subagentFor( { subagents, 'key': task[ 'key' ], prefix } ).subagent )
+            .filter( ( subagent ) => subagent !== null )
+            .map( ( subagent ) => Session.usageOf( { 'text': subagent.text } ).usage )
+        const sum = ( field ) => rows
+            .reduce( ( total, row ) => total + row[ field ], 0 )
+        const models = Array
+            .from( new Set( rows.flatMap( ( row ) => row.models ) ) )
+            .sort()
+        const usage = { 'agents': rows.length, 'inputTokens': sum( 'inputTokens' ), 'outputTokens': sum( 'outputTokens' ), 'cacheReadTokens': sum( 'cacheReadTokens' ), 'cacheWriteTokens': sum( 'cacheWriteTokens' ), models }
+        return { usage }
+    }
+
+
     async #finishDone( { cache } ) {
         const verification = this.#state[ 'verification' ]
         if( verification[ 'required' ] === true ) {
@@ -266,6 +287,9 @@ class Engine {
             verification[ 'atEnd' ] = { 'check': 'session-validated', 'status': passed ? 'passed' : 'failed', reasons, 'at': this.#now().toISOString() }
             verification[ 'valid' ] = passed && verification[ 'valid' ] !== false
             this.#line( { 'text': `VERIFY session-validated ${ passed ? 'passed' : 'failed' }` } )
+            const { usage } = this
+                .#agentUsage()
+            this.#state[ 'usage' ] = usage
         }
         const resultStep = this.#definition[ 'result' ]
         const output = resultStep === null ? cache[ this.#definition[ 'steps' ][ this.#definition[ 'steps' ].length - 1 ][ 'id' ] ] : cache[ resultStep[ 'step' ] ]
